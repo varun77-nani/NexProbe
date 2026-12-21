@@ -1,0 +1,14 @@
+{
+  "name": "nexprobe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NexProbe API Testing & Management Platform",
+  "scripts": {
+    "dev": "npm run dev --prefix server",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "install:all": "cd server && npm install && cd .. && cd client && npm install",
+    "build": "npm run build --prefix client",
+    "test": "npm test --prefix server && npm test --prefix client"
+  }
+}
