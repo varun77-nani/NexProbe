@@ -17,8 +17,10 @@ body { margin: 0; min-width: 280px; }
   padding: 36px 32px;
 }
 
-.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; font-size: 20px; font-weight: 700; text-decoration: none; }
 .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: white; background: #5746e5; }
+.page-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.page-actions { display: flex; gap: 8px; }
 .intro { max-width: 680px; margin: clamp(72px, 15vh, 160px) 0; }
 .eyebrow { color: #5746e5; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; }
 h1 { margin: 14px 0; font-size: clamp(36px, 6vw, 64px); line-height: 1.08; letter-spacing: -0.04em; }
@@ -26,8 +28,26 @@ h1 { margin: 14px 0; font-size: clamp(36px, 6vw, 64px); line-height: 1.08; lette
 .connection { display: inline-flex; align-items: center; gap: 9px; margin-top: 18px; padding: 11px 14px; border: 1px solid #e0e5ef; border-radius: 8px; background: white; color: #45526b; font-size: 14px; }
 .connection-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
 .connection-dot.connected { background: #15803d; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 9px 15px; border: 1px solid #dce1eb; border-radius: 8px; background: white; color: #172033; font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.button:hover { border-color: #5746e5; }
+.button.primary { border-color: #5746e5; background: #5746e5; color: white; }
+.button.primary:hover { background: #4837cc; }
+.button:disabled { opacity: .65; cursor: wait; }
+.full-width { width: 100%; margin-top: 8px; }
+.auth-card { width: min(100%, 440px); margin: 65px auto 0; padding: 32px; border: 1px solid #e0e5ef; border-radius: 14px; background: white; }
+.auth-card h1 { font-size: 32px; }
+.auth-card .description { margin: 12px 0 24px; font-size: 15px; }
+.form-field { display: grid; gap: 7px; margin-bottom: 16px; color: #172033; font-size: 14px; font-weight: 600; }
+.form-field input { width: 100%; min-height: 43px; padding: 9px 11px; border: 1px solid #dce1eb; border-radius: 7px; color: #172033; font: inherit; }
+.form-field input:focus { border-color: #5746e5; outline: 2px solid #e4e0ff; }
+.form-field input[aria-invalid="true"] { border-color: #b42318; }
+.field-error, .form-error { color: #b42318; font-size: 13px; }
+.auth-switch { margin: 22px 0 0; color: #536078; font-size: 14px; text-align: center; }
+.auth-switch a { color: #5746e5; font-weight: 600; text-decoration: none; }
 
 @media (max-width: 600px) {
   .shell { padding: 24px 20px; }
   .description { font-size: 16px; }
+  .auth-card { margin-top: 36px; padding: 23px; }
+  .page-actions .button { padding: 8px; }
 }

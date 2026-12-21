@@ -66,6 +66,35 @@ check, start MongoDB and the backend; `GET /api/health` returns HTTP 200 with
 unavailable it returns HTTP 503 with `database: "disconnected"` or
 `"connecting"`; the server retries the initial connection every 10 seconds.
 
-The branded starter screen is not the final landing page. Authentication,
-dashboard, API testing and persistence features remain for their later phases.
+The branded starter screen is not the final landing page. The dashboard and
+API testing features remain for their later phases.
+
+## Phase 3: authentication
+
+Run `npm run install:all` again to install `bcryptjs` (a pure JavaScript bcrypt
+implementation) and `jsonwebtoken` in the backend. For a stable JWT secret
+across server restarts, set `JWT_ACCESS_SECRET` in `server/.env` to a unique
+random value of at least 32 characters; `JWT_ACCESS_EXPIRES_IN` defaults to
+`1h`. Production requires a configured secret; without a configured secret in
+development a random value is generated for the running process.
+
+Open `http://localhost:5173`, choose **Create account** or **Sign in**, or
+visit `/signup` and `/signin`. `/dashboard` is protected and currently shows
+only a signed-in placeholder; the full dashboard is Phase 4. The browser keeps
+the token in session storage and clears it on sign-out. Expired tokens are
+rejected; signing in again creates a new token. MongoDB must be running for
+registration, sign-in, profile access and updates.
+
+API endpoints:
+
+- `POST /api/auth/register`: `{ "name": "...", "email": "...", "password": "..." }`
+- `POST /api/auth/login`: `{ "email": "...", "password": "..." }`
+- `GET /api/auth/me`: returns the authenticated user
+- `GET /api/users/me`: returns the authenticated user
+- `PATCH /api/users/me`: updates `{ "name": "..." }`
+
+Protected endpoints require `Authorization: Bearer <token>`. Run `npm test`
+and `npm run build` from the project root. Authentication tests use a temporary
+in-memory user store and real bcrypt and JWT; live database integration requires
+a running MongoDB instance.
 

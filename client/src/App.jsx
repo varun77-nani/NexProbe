@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Route, Routes } from 'react-router-dom';
-import { ArrowUpRight, Radio } from 'lucide-react';
+import { Link, Route, Routes } from 'react-router-dom';
+import { ArrowUpRight } from 'lucide-react';
 import { getHealth } from './services/api.js';
+import { AuthProvider } from './context/AuthContext.jsx';
+import Brand from './components/Brand.jsx';
+import ProtectedRoute from './components/ProtectedRoute.jsx';
+import AuthPage from './pages/AuthPage.jsx';
+import DashboardPage from './pages/DashboardPage.jsx';
 
 function Home() {
   const [health, setHealth] = useState({ status: 'loading' });
@@ -31,9 +36,9 @@ function Home() {
 
   return (
     <main className="shell">
-      <header className="brand">
-        <span className="brand-mark"><Radio size={22} aria-hidden="true" /></span>
-        <span>NexProbe</span>
+      <header className="page-header">
+        <Brand />
+        <nav className="page-actions" aria-label="Account"><Link className="button" to="/signin">Sign in</Link><Link className="button primary" to="/signup">Create account</Link></nav>
       </header>
       <section className="intro" aria-labelledby="page-title">
         <p className="eyebrow">API TESTING & MANAGEMENT</p>
@@ -41,6 +46,7 @@ function Home() {
         <p className="description">
           A focused workspace for understanding your APIs, from the first request to the final response.
         </p>
+        <Link className="button primary" to="/dashboard">Get started <ArrowUpRight size={17} aria-hidden="true" /></Link>
         <div className="connection" role="status">
           <span className={`connection-dot ${health.status === 'connected' ? 'connected' : ''}`} aria-hidden="true" />
           <span>{connectionLabel}</span>
@@ -53,9 +59,16 @@ function Home() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="*" element={<main className="shell"><h1>Page not found</h1></main>} />
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/signin" element={<AuthPage key="signin" />} />
+        <Route path="/signup" element={<AuthPage key="signup" register />} />
+        <Route path="/login" element={<AuthPage key="login" />} />
+        <Route path="/register" element={<AuthPage key="register" register />} />
+        <Route element={<ProtectedRoute />}><Route path="/dashboard" element={<DashboardPage />} /></Route>
+        <Route path="*" element={<main className="shell"><h1>Page not found</h1></main>} />
+      </Routes>
+    </AuthProvider>
   );
 }
