@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
@@ -27,9 +28,21 @@ function mongoUriFrom(value) {
   return value;
 }
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+const suppliedSecret = process.env.JWT_ACCESS_SECRET;
+const placeholder = !suppliedSecret || suppliedSecret === 'replace-with-a-long-random-secret';
+if (placeholder && nodeEnv === 'production') {
+  throw new Error('JWT_ACCESS_SECRET must be set to a unique, long random value in production.');
+}
+if (suppliedSecret && !placeholder && suppliedSecret.length < 32) {
+  throw new Error('JWT_ACCESS_SECRET must contain at least 32 characters.');
+}
+
 export const config = {
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   port: portFrom(process.env.PORT || '5000'),
   mongoUri: mongoUriFrom(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/nexprobe'),
   clientUrl: originFrom(process.env.CLIENT_URL || 'http://localhost:5173'),
+  jwtSecret: placeholder ? randomBytes(48).toString('hex') : suppliedSecret,
+  jwtExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1h',
 };

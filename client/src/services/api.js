@@ -10,3 +10,27 @@ export async function getHealth(options = {}, client = api) {
   const response = await client.get('/health', options);
   return response.data;
 }
+
+export function setAccessToken(token, client = api) {
+  if (token) client.defaults.headers.common.Authorization = `Bearer ${token}`;
+  else delete client.defaults.headers.common.Authorization;
+}
+
+export async function registerAccount(data, client = api) {
+  const response = await client.post('/auth/register', data);
+  return response.data;
+}
+
+export async function loginAccount(data, client = api) {
+  const response = await client.post('/auth/login', data);
+  return response.data;
+}
+
+export async function getCurrentUser(token, client = api) {
+  const response = await client.get('/auth/me', token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+  return response.data;
+}
+
+export function apiErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
+  return error.response?.data?.message || (error.request ? 'Cannot reach the API. Please try again.' : fallback);
+}

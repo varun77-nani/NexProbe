@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createApiClient, getHealth } from '../src/services/api.js';
+import { createApiClient, getCurrentUser, getHealth, loginAccount, registerAccount, setAccessToken } from '../src/services/api.js';
+import { validateAuth } from '../src/utils/authValidation.js';
 
 test('the API client uses a same-origin default and a request timeout', () => {
   const client = createApiClient();
@@ -19,4 +20,29 @@ test('health requests preserve cancellation and return the API payload', async (
     return { data: payload, status: 200, statusText: 'OK', headers: {}, config };
   };
   assert.deepEqual(await getHealth({ signal: controller.signal }, client), payload);
+});
+
+test('authentication requests send only intended payloads and bearer tokens', async () => {
+  const client = createApiClient();
+  const calls = [];
+  client.defaults.adapter = async (config) => {
+    calls.push(config);
+    return { data: { success: true, data: {} }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  await registerAccount({ name: 'Ada', email: 'ada@example.com', password: 'secret123' }, client);
+  await loginAccount({ email: 'ada@example.com', password: 'secret123' }, client);
+  setAccessToken('test-token', client);
+  await getCurrentUser(undefined, client);
+  assert.equal(calls[0].url, '/auth/register');
+  assert.equal(calls[1].url, '/auth/login');
+  assert.equal(calls[2].headers.Authorization, 'Bearer test-token');
+  assert.equal(JSON.parse(calls[0].data).name, 'Ada');
+  setAccessToken(null, client);
+  assert.equal(client.defaults.headers.common.Authorization, undefined);
+});
+
+test('client auth validation distinguishes registration and login', () => {
+  assert.deepEqual(Object.keys(validateAuth({ email: 'invalid', password: '' }, true)), ['name', 'email', 'password']);
+  assert.deepEqual(validateAuth({ email: 'ada@example.com', password: 'secret12' }, false), {});
+  assert.ok(validateAuth({ email: 'ada@example.com', password: 'é'.repeat(37) }, true).password);
 });
