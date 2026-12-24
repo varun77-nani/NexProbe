@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createApiClient, getCurrentUser, getHealth, loginAccount, registerAccount, setAccessToken } from '../src/services/api.js';
+import { createApiClient, getCurrentUser, getDashboard, getHealth, loginAccount, registerAccount, setAccessToken } from '../src/services/api.js';
 import { validateAuth } from '../src/utils/authValidation.js';
+import { formatDay, formatTimestamp, initials, statusLabel, statusTone } from '../src/utils/dashboard.js';
 
 test('the API client uses a same-origin default and a request timeout', () => {
   const client = createApiClient();
@@ -45,4 +46,27 @@ test('client auth validation distinguishes registration and login', () => {
   assert.deepEqual(Object.keys(validateAuth({ email: 'invalid', password: '' }, true)), ['name', 'email', 'password']);
   assert.deepEqual(validateAuth({ email: 'ada@example.com', password: 'secret12' }, false), {});
   assert.ok(validateAuth({ email: 'ada@example.com', password: 'é'.repeat(37) }, true).password);
+});
+
+test('dashboard requests preserve cancellation and return dashboard data', async () => {
+  const client = createApiClient();
+  const controller = new AbortController();
+  client.defaults.adapter = async (config) => {
+    assert.equal(config.url, '/dashboard');
+    assert.equal(config.signal, controller.signal);
+    return { data: { success: true, data: { metrics: { total: 2 } } }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  assert.deepEqual(await getDashboard({ signal: controller.signal }, client), { success: true, data: { metrics: { total: 2 } } });
+});
+
+test('dashboard formatting handles empty values and HTTP failures', () => {
+  assert.equal(initials('Ada Lovelace'), 'AL');
+  assert.equal(initials(''), 'N');
+  assert.equal(statusLabel(null), 'Failed');
+  assert.equal(statusTone(201), 'success');
+  assert.equal(statusTone(503), 'failed');
+  assert.equal(statusTone(101), 'neutral');
+  assert.equal(formatTimestamp(null), 'Unknown time');
+  assert.equal(formatTimestamp('invalid'), 'Unknown time');
+  assert.equal(formatDay('2026-12-21'), 'Mon');
 });

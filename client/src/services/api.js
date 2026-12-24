@@ -31,6 +31,11 @@ export async function getCurrentUser(token, client = api) {
   return response.data;
 }
 
+export async function getDashboard(options = {}, client = api) {
+  const response = await client.get('/dashboard', options);
+  return response.data;
+}
+
 export function apiErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
   return error.response?.data?.message || (error.request ? 'Cannot reach the API. Please try again.' : fallback);
 }
