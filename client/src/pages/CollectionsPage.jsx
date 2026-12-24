@@ -1,152 +1,59 @@
-import { useState, useEffect } from 'react';
-import { Plus, FolderPlus, Trash2, Pencil } from 'lucide-react';
-import { api } from '../services/api.js';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { FolderPlus, Pencil, Trash2, Plus } from 'lucide-react';
+import { api, apiErrorMessage } from '../services/api.js';
+import { deleteSavedRequest, listSavedRequests } from '../services/requestService.js';
 
-function CollectionsPage() {
+export default function CollectionsPage() {
   const [collections, setCollections] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showNewDialog, setShowNewDialog] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newDescription, setNewDescription] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState('');
+  const [requests, setRequests] = useState([]);
+  const [search] = useSearchParams();
+  const navigate = useNavigate();
 
+  useEffect(() => { load(); }, []);
+  useEffect(() => { if (search.get('new')) open(); if (search.get('selected')) setSelected(search.get('selected')); }, [search]);
   useEffect(() => {
-    loadCollections();
-  }, []);
+    if (!selected) { setRequests([]); return; }
+    listSavedRequests(selected).then(setRequests).catch((failure) => setError(apiErrorMessage(failure)));
+  }, [selected]);
 
-  const loadCollections = async () => {
+  async function load() {
+    setLoading(true);
+    try { const response = await api.get('/collections'); setCollections(response.data.data || []); } catch (failure) { setError(apiErrorMessage(failure)); } finally { setLoading(false); }
+  }
+  function open(collection = null) { setEditing(collection || {}); setName(collection?.name || ''); setDescription(collection?.description || ''); setError(''); }
+  async function save() {
+    if (!name.trim()) { setError('Enter a collection name.'); return; }
     try {
-      setLoading(true);
-      const response = await api.get('/collections');
-      setCollections(response.data || []);
-    } catch (err) {
-      console.error('Failed to load collections:', err);
-      setCollections([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCreateCollection = async () => {
-    if (!newName.trim()) return;
-
+      const response = editing._id ? await api.patch(`/collections/${editing._id}`, { name, description }) : await api.post('/collections', { name, description });
+      const data = response.data.data;
+      setCollections((items) => editing._id ? items.map((item) => item._id === data._id ? data : item) : [data, ...items]);
+      setEditing(null);
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+  }
+  async function remove(collection) {
+    if (!confirm(`Delete "${collection.name}"? Saved requests will remain without a collection.`)) return;
+    try { await api.delete(`/collections/${collection._id}`); setCollections((items) => items.filter((item) => item._id !== collection._id)); if (selected === collection._id) setSelected(''); } catch (failure) { setError(apiErrorMessage(failure)); }
+  }
+  async function folder(collection) {
+    const folderName = prompt('Folder name');
+    if (!folderName?.trim()) return;
     try {
-      const response = await api.post('/collections', {
-        name: newName,
-        description: newDescription,
-      });
-      setCollections([response.data, ...collections]);
-      setShowNewDialog(false);
-      setNewName('');
-      setNewDescription('');
-    } catch (err) {
-      alert('Failed to create collection');
-    }
-  };
-
-  const handleDeleteCollection = async (id) => {
-    if (!confirm('Are you sure? This will delete all saved requests in this collection.')) return;
-
-    try {
-      await api.delete(`/collections/${id}`);
-      setCollections(collections.filter(c => c._id !== id));
-    } catch (err) {
-      alert('Failed to delete collection');
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="page">
-        <div className="empty-state">
-          <div className="loader" />
-          <h3>Loading collections...</h3>
-        </div>
-      </div>
-    );
+      const response = await api.patch(`/collections/${collection._id}`, { folders: [...(collection.folders || []), { name: folderName.trim() }] });
+      setCollections((items) => items.map((item) => item._id === collection._id ? response.data.data : item));
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+  }
+  async function removeRequest(request) {
+    try { await deleteSavedRequest(request._id); setRequests((items) => items.filter((item) => item._id !== request._id)); } catch (failure) { setError(apiErrorMessage(failure)); }
   }
 
-  return (
-    <div className="page">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
-        <h1>Collections</h1>
-        <button className="btn btn-primary" onClick={() => setShowNewDialog(true)}>
-          <FolderPlus size={16} /> New Collection
-        </button>
-      </div>
-
-      {collections.length === 0 ? (
-        <div className="empty-state">
-          <FolderPlus size={48} className="state-icon" />
-          <h3>No collections yet</h3>
-          <p>Create a collection to organize your saved requests.</p>
-          <button className="btn btn-primary" onClick={() => setShowNewDialog(true)} style={{ marginTop: '16px' }}>
-            Create Collection
-          </button>
-        </div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '16px' }}>
-          {collections.map(collection => (
-            <div key={collection._id} className="feature-card">
-              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '12px' }}>
-                <h3 className="feature-title" style={{ margin: 0 }}>{collection.name}</h3>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    className="btn-icon"
-                    onClick={() => alert('Edit not yet implemented')}
-                    title="Edit"
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    className="btn-icon"
-                    onClick={() => handleDeleteCollection(collection._id)}
-                    title="Delete"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </div>
-              <p className="feature-description">{collection.description || 'No description'}</p>
-              <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '12px' }}>
-                Created {new Date(collection.createdAt).toLocaleDateString()}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {showNewDialog && (
-        <div className="modal-overlay">
-          <div className="modal-dialog">
-            <h3>New Collection</h3>
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Collection name"
-              className="form-field"
-              autoFocus
-            />
-            <textarea
-              value={newDescription}
-              onChange={(e) => setNewDescription(e.target.value)}
-              placeholder="Description (optional)"
-              className="form-field"
-              rows={3}
-            />
-            <div className="modal-actions">
-              <button className="btn btn-secondary" onClick={() => setShowNewDialog(false)}>
-                Cancel
-              </button>
-              <button className="btn btn-primary" onClick={handleCreateCollection}>
-                Create
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  return <div className="page"><div className="page-title"><h1>Collections</h1><button className="btn primary" onClick={() => open()}><FolderPlus size={16} />New collection</button></div>{error && <p role="alert" className="form-error">{error}</p>}{loading ? <p role="status">Loading collections...</p> : !collections.length ? <div className="empty-state"><FolderPlus size={32} /><h3>No collections yet</h3><p>Create a collection to organize your saved requests.</p><button className="btn primary" onClick={() => open()}>Create collection</button></div> : <div className="collections-grid">{collections.map((collection) => <article className="feature-card" key={collection._id}><div className="collection-heading"><button className="collection-title" onClick={() => setSelected(selected === collection._id ? '' : collection._id)}>{collection.name}</button><div><button className="btn" aria-label={`Rename ${collection.name}`} onClick={() => open(collection)}><Pencil size={16} /></button><button className="btn" aria-label={`Delete ${collection.name}`} onClick={() => remove(collection)}><Trash2 size={16} /></button></div></div><p>{collection.description || 'No description'}</p><button className="btn" onClick={() => folder(collection)}><Plus size={15} />Add folder</button>{collection.folders?.map((item) => <p key={item._id}>{item.name}</p>)}{selected === collection._id && <div className="collection-requests">{requests.length ? requests.map((request) => <div key={request._id}><button className="collection-title" onClick={() => navigate('/workspace', { state: { request } })}>{request.method} {request.name}</button><button className="btn" aria-label={`Delete ${request.name}`} onClick={() => removeRequest(request)}><Trash2 size={14} /></button></div>) : <p>No saved requests.</p>}</div>}</article>)}</div>}
+    {editing && <div className="modal-overlay"><div className="modal-dialog"><h3>{editing._id ? 'Rename collection' : 'New collection'}</h3><label className="form-field">Name<input value={name} onChange={(event) => setName(event.target.value)} /></label><label className="form-field">Description<textarea value={description} onChange={(event) => setDescription(event.target.value)} /></label><div className="modal-actions"><button className="btn" onClick={() => setEditing(null)}>Cancel</button><button className="btn primary" onClick={save}>Save</button></div></div></div>}
+  </div>;
 }
-
-export default CollectionsPage;

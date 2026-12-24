@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { getCurrentUser, loginAccount, registerAccount, setAccessToken } from '../services/api.js';
+import { firebaseLogin, getCurrentUser, loginAccount, registerAccount, setAccessToken } from '../services/api.js';
+import { firebaseSignOut } from '../services/firebase.js';
 
 const AuthContext = createContext(null);
 const tokenKey = 'nexprobe.accessToken';
@@ -61,13 +62,24 @@ export function AuthProvider({ children }) {
     setSession({ user, loading: false, error: '', storageWarning: stored ? '' : 'Browser storage is unavailable; your session may not survive a refresh.' });
   }
 
+  async function authenticateFirebase(idToken) {
+    const result = await firebaseLogin(idToken);
+    const { token, user } = result.data;
+    setAccessToken(token);
+    const stored = storeToken(token);
+    setSession({ user, loading: false, error: '', storageWarning: stored ? '' : 'Browser storage is unavailable; your session may not survive a refresh.' });
+  }
+
   function logout() {
     setAccessToken(null);
     storeToken(null);
+    firebaseSignOut().catch(() => console.warn('Firebase sign-out failed; clear your browser session if needed.'));
     setSession({ user: null, loading: false, error: '', storageWarning: '' });
   }
 
-  return <AuthContext.Provider value={{ ...session, authenticate, logout, restore }}>{children}</AuthContext.Provider>;
+  function updateUser(user) { setSession((current) => ({ ...current, user })); }
+
+  return <AuthContext.Provider value={{ ...session, authenticate, authenticateFirebase, logout, restore, updateUser }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

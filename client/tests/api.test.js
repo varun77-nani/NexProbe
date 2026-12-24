@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createApiClient, getCurrentUser, getDashboard, getHealth, loginAccount, registerAccount, setAccessToken } from '../src/services/api.js';
 import { validateAuth } from '../src/utils/authValidation.js';
 import { formatDay, formatTimestamp, initials, statusLabel, statusTone } from '../src/utils/dashboard.js';
+import { firebaseConfigured } from '../src/services/firebase.js';
 
 test('the API client uses a same-origin default and a request timeout', () => {
   const client = createApiClient();
@@ -69,4 +70,10 @@ test('dashboard formatting handles empty values and HTTP failures', () => {
   assert.equal(formatTimestamp(null), 'Unknown time');
   assert.equal(formatTimestamp('invalid'), 'Unknown time');
   assert.equal(formatDay('2026-12-21'), 'Mon');
+});
+
+test('Firebase requires all public web configuration fields', () => {
+  assert.equal(firebaseConfigured({}), false);
+  assert.equal(firebaseConfigured({ VITE_FIREBASE_API_KEY: 'public', VITE_FIREBASE_AUTH_DOMAIN: 'example.firebaseapp.com' }), false);
+  assert.equal(firebaseConfigured({ VITE_FIREBASE_API_KEY: 'public', VITE_FIREBASE_AUTH_DOMAIN: 'example.firebaseapp.com', VITE_FIREBASE_PROJECT_ID: 'project' }), true);
 });

@@ -45,4 +45,5 @@ export const config = {
   clientUrl: originFrom(process.env.CLIENT_URL || 'http://localhost:5173'),
   jwtSecret: placeholder ? randomBytes(48).toString('hex') : suppliedSecret,
   jwtExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1h',
+  firebaseProjectId: process.env.FIREBASE_PROJECT_ID || '',
 };

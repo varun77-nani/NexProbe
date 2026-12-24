@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, ChevronDown } from 'lucide-react';
+import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, ChevronDown, Settings } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Brand from '../components/Brand.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -58,6 +58,7 @@ export default function AppShell({ children }) {
     { label: 'Workspace', icon: SquareTerminal, to: '/workspace' },
     { label: 'Collections', icon: FolderClosed, to: '/collections' },
     { label: 'History', icon: History, to: '/history' },
+    { label: 'Settings', icon: Settings, to: '/settings' },
   ];
 
   const isActive = (to) => location.pathname === to || location.pathname.startsWith(to + '/');

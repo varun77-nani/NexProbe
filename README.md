@@ -75,10 +75,30 @@ Both packages use ES modules.
 - `JWT_ACCESS_SECRET` - Secret key for signing JWT tokens (required in production; min 32 chars)
 - `JWT_ACCESS_EXPIRES_IN` - Token lifetime (default: `1h`)
 - `CLIENT_URL` - Frontend origin for CORS (default: `http://localhost:5173`)
+- `FIREBASE_PROJECT_ID` - Firebase project ID for server-side ID token verification
+- `GOOGLE_APPLICATION_CREDENTIALS` - Optional path to an Application Default Credentials file when required by your deployment
 
 **Client (`client/.env`)**
 - `VITE_API_URL` - API base path (default: `/api` for same-origin proxy)
 - `VITE_API_PROXY_TARGET` - Proxy destination in development (default: `http://localhost:5000`)
+- `VITE_FIREBASE_API_KEY` - Public Firebase web API key
+- `VITE_FIREBASE_AUTH_DOMAIN` - Firebase web auth domain, normally `PROJECT_ID.firebaseapp.com`
+- `VITE_FIREBASE_PROJECT_ID` - Firebase project ID; must match the backend
+
+## Firebase authentication
+
+In Firebase Console, enable Authentication and the Google and Email/Password
+providers. Add `localhost` and your deployed hostname under Authentication →
+Settings → Authorized domains. Set the public web values above in `client/.env`
+and the project ID in `server/.env`, then restart both applications. Do not put
+service-account secrets or private keys in `VITE_` variables.
+
+Open **Settings → Firebase authentication** to connect Google or an existing
+Firebase email/password account. An existing NexProbe account can connect only
+a Firebase account with the same verified email. Firebase-only users can sign in
+from the sign-in page; email/password users must verify their email before
+NexProbe accepts the session. The backend verifies Firebase ID tokens and issues
+its own NexProbe JWT. Local email/password sign-in remains available.
 
 ## API endpoints
 
@@ -136,6 +156,28 @@ This generates a production build in `client/dist`. Serve it with an API reverse
 - Authentication headers and cookies are never stored in history.
 - Tokens expire per `JWT_ACCESS_EXPIRES_IN` and are stored in session storage.
 - NexProbe cannot test APIs running on `localhost` or private networks because all requests flow through the backend.
+- Authentication is limited to 30 attempts per IP per 15 minutes; request execution is limited to 60 attempts per IP per minute. These limits are maintained per backend process.
+- Request history retains safe headers and query parameters for reopening, but not authentication headers, cookies, or request bodies.
+
+## Phase audit
+
+| Phase | Status |
+| --- | --- |
+| 1. Workspace structure | Complete |
+| 2. React, Express and MongoDB setup | Complete |
+| 3. Authentication and protected routes | Complete |
+| 4. Dashboard and application layout | Complete |
+| 5. Request builder and execution | Implemented; supports all seven methods, query parameters, headers, request bodies and all four authentication options |
+| 6. Response viewer | Implemented; status, time, size, raw/pretty JSON, highlighting, headers and errors |
+| 7. Collections and saved requests | Implemented; create, rename, delete, folders, save and reopen requests |
+| 8. Request history | Implemented; list, clear and reopen requests |
+| 9. Security and validation | Implemented; private/reserved IP and redirect checks, timeouts, response limits, CORS and per-process rate limits |
+| 10. Integration testing | Automated tests and production build available; a full browser E2E suite is not included |
+
+Run `npm test` from the project root. The backend tests include real HTTP
+execution against a local fixture with injected DNS and security checks; the
+database-backed endpoints are exercised with isolated test stores. Live database
+health can be checked at `GET /api/health`.
 
 ## Design
 

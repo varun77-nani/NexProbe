@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { api } from '../src/services/api.js';
+import { executeRequest, getRequestHistory, listSavedRequests } from '../src/services/requestService.js';
+
+test('workspace service forwards all configuration and unwraps API envelopes', async () => {
+  const original = api.defaults.adapter;
+  const calls = [];
+  api.defaults.adapter = async (config) => {
+    calls.push(config);
+    const data = config.url === '/requests/execute' ? { status: 200, body: 'ok' } : [];
+    return { data: { success: true, data }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  try {
+    const result = await executeRequest('POST', 'https://example.test', { Accept: 'application/json' }, [{ key: 'name', value: 'Ada' }], { page: '2' }, 'form-urlencoded', { type: 'basic', basicUsername: 'Ada' });
+    assert.deepEqual(result, { status: 200, body: 'ok' });
+    assert.deepEqual(JSON.parse(calls[0].data), { method: 'POST', url: 'https://example.test', headers: { Accept: 'application/json' }, body: [{ key: 'name', value: 'Ada' }], params: { page: '2' }, bodyType: 'form-urlencoded', authentication: { type: 'basic', basicUsername: 'Ada' } });
+    assert.deepEqual(await listSavedRequests('collection'), []);
+    assert.deepEqual(calls[1].params, { collectionId: 'collection' });
+    assert.deepEqual(await getRequestHistory(10), []);
+    assert.deepEqual(calls[2].params, { limit: 10 });
+  } finally { api.defaults.adapter = original; }
+});

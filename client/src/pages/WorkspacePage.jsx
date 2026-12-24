@@ -1,177 +1,83 @@
-import { useState, useEffect } from 'react';
-import { Plus, Save } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { ArrowDownToLine, Plus, Radio, Save, X } from 'lucide-react';
 import RequestEditor from '../components/RequestEditor.jsx';
 import ResponseViewer from '../components/ResponseViewer.jsx';
-import { executeRequest, saveRequest } from '../services/requestService.js';
+import { api, apiErrorMessage } from '../services/api.js';
+import { executeRequest, saveRequest, updateSavedRequest } from '../services/requestService.js';
 
-function WorkspacePage() {
-  const [tabs, setTabs] = useState([
-    { id: 'untitled-1', name: 'Untitled', data: {}, unsaved: false }
-  ]);
-  const [activeTabId, setActiveTabId] = useState('untitled-1');
-  const [response, setResponse] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [showSaveDialog, setShowSaveDialog] = useState(false);
-  const [saveName, setSaveName] = useState('');
-
-  const activeTab = tabs.find(t => t.id === activeTabId);
-
-  const addTab = () => {
-    const id = `tab-${Date.now()}`;
-    const newTab = { id, name: 'Untitled', data: {}, unsaved: false };
-    setTabs([...tabs, newTab]);
-    setActiveTabId(id);
-  };
-
-  const closeTab = (id) => {
-    const newTabs = tabs.filter(t => t.id !== id);
-    if (newTabs.length === 0) {
-      addTab();
-    }
-    if (activeTabId === id) {
-      setActiveTabId(newTabs[0].id);
-    }
-    setTabs(newTabs);
-  };
-
-  const handleSend = async (data) => {
-    const updatedTabs = tabs.map(t =>
-      t.id === activeTabId ? { ...t, data, unsaved: true } : t
-    );
-    setTabs(updatedTabs);
-
-    setLoading(true);
-    setResponse(null);
-
-    try {
-      const result = await executeRequest(
-        data.method,
-        data.url,
-        data.headers,
-        data.body,
-        data.params
-      );
-      setResponse(result);
-    } catch (err) {
-      setResponse({ error: err.message });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSaveRequest = async () => {
-    if (!saveName.trim()) return;
-
-    try {
-      await saveRequest(
-        saveName,
-        activeTab.data.method || 'GET',
-        activeTab.data.url || '',
-        activeTab.data.params || {},
-        activeTab.data.headers || {},
-        activeTab.data.body || '',
-        activeTab.data.bodyType || 'json',
-        activeTab.data.authentication || { type: 'none' },
-        null,
-        null
-      );
-
-      const updatedTabs = tabs.map(t =>
-        t.id === activeTabId ? { ...t, name: saveName, unsaved: false } : t
-      );
-      setTabs(updatedTabs);
-
-      setShowSaveDialog(false);
-      setSaveName('');
-    } catch (err) {
-      alert('Failed to save request');
-    }
-  };
-
-  return (
-    <div className="page workspace-page">
-      <div className="workspace-container">
-        <div className="tabs-bar">
-          <div className="tabs-scroll">
-            {tabs.map(tab => (
-              <div
-                key={tab.id}
-                className={`tab ${tab.id === activeTabId ? 'active' : ''}`}
-              >
-                <button
-                  className="tab-label"
-                  onClick={() => setActiveTabId(tab.id)}
-                >
-                  {tab.name}
-                  {tab.unsaved && <span className="unsaved-dot">●</span>}
-                </button>
-                <button
-                  className="tab-close"
-                  onClick={() => closeTab(tab.id)}
-                  title="Close"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-          <button className="btn-icon" onClick={addTab} title="New tab">
-            <Plus size={16} />
-          </button>
-        </div>
-
-        <div className="workspace-split">
-          <div className="request-panel">
-            {activeTab && (
-              <>
-                <RequestEditor
-                  initialValue={activeTab.data}
-                  onSave={handleSend}
-                  loading={loading}
-                />
-                <div className="request-actions">
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setShowSaveDialog(true)}
-                  >
-                    <Save size={16} /> Save
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="response-panel">
-            <ResponseViewer response={response} loading={loading} />
-          </div>
-        </div>
-      </div>
-
-      {showSaveDialog && (
-        <div className="modal-overlay">
-          <div className="modal-dialog">
-            <h3>Save Request</h3>
-            <input
-              type="text"
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-              placeholder="Request name"
-              className="form-field"
-              autoFocus
-            />
-            <div className="modal-actions">
-              <button className="btn btn-secondary" onClick={() => setShowSaveDialog(false)}>
-                Cancel
-              </button>
-              <button className="btn btn-primary" onClick={handleSaveRequest}>
-                Save
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+function tabFor(request = {}) {
+  return { id: crypto.randomUUID(), name: request.name || 'Untitled', data: request, savedId: request._id || null, unsaved: false };
 }
 
-export default WorkspacePage;
+export default function WorkspacePage() {
+  const location = useLocation();
+  const seenLocation = useRef(location.key);
+  const [tabs, setTabs] = useState(() => [tabFor(location.state?.request)]);
+  const [active, setActive] = useState(() => tabs[0].id);
+  const [responses, setResponses] = useState({});
+  const [loading, setLoading] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [saveName, setSaveName] = useState('');
+  const [collections, setCollections] = useState([]);
+  const [collectionId, setCollectionId] = useState('');
+  const [folderId, setFolderId] = useState('');
+  const [error, setError] = useState('');
+  const current = tabs.find((tab) => tab.id === active);
+
+  useEffect(() => {
+    if (seenLocation.current === location.key) return;
+    seenLocation.current = location.key;
+    if (!location.state?.request) return;
+    const tab = tabFor(location.state.request);
+    setTabs((items) => [...items, tab]);
+    setActive(tab.id);
+  }, [location.key]);
+
+  function addTab() { const tab = tabFor(); setTabs((items) => [...items, tab]); setActive(tab.id); }
+  function closeTab(id) {
+    const remaining = tabs.filter((tab) => tab.id !== id);
+    if (!remaining.length) { const tab = tabFor(); setTabs([tab]); setActive(tab.id); return; }
+    setTabs(remaining);
+    if (id === active) setActive(remaining[0].id);
+  }
+  function change(data) { setTabs((items) => items.map((tab) => tab.id === active ? { ...tab, data, unsaved: true } : tab)); }
+
+  async function send(data) {
+    const id = active;
+    setLoading((items) => ({ ...items, [id]: true }));
+    setResponses((items) => ({ ...items, [id]: null }));
+    try {
+      const response = await executeRequest(data.method, data.url, data.headers, data.body, data.params, data.bodyType, data.authentication);
+      setResponses((items) => ({ ...items, [id]: response }));
+    } catch (failure) {
+      setResponses((items) => ({ ...items, [id]: { error: apiErrorMessage(failure) } }));
+    } finally { setLoading((items) => ({ ...items, [id]: false })); }
+  }
+
+  async function openSave() {
+    setSaveName(current.name === 'Untitled' ? '' : current.name);
+    setCollectionId(current.data.collectionId || '');
+    setFolderId(current.data.folderId || '');
+    setError('');
+    setSaving(true);
+    try { const response = await api.get('/collections'); setCollections(response.data.data || []); } catch (failure) { setError(apiErrorMessage(failure)); }
+  }
+
+  async function save() {
+    if (!saveName.trim()) { setError('Enter a request name.'); return; }
+    const data = current.data;
+    const payload = { name: saveName.trim(), method: data.method || 'GET', url: data.url || '', params: data.params || {}, headers: data.headers || {}, body: data.body || '', bodyType: data.bodyType || 'json', authentication: data.authentication || { type: 'none' }, collectionId: collectionId || null, folderId: folderId || null };
+    if (!payload.url) { setError('Enter a request URL before saving.'); return; }
+    try {
+      const result = current.savedId ? await updateSavedRequest(current.savedId, payload) : await saveRequest(payload.name, payload.method, payload.url, payload.params, payload.headers, payload.body, payload.bodyType, payload.authentication, payload.collectionId, payload.folderId);
+      setTabs((items) => items.map((tab) => tab.id === active ? { ...tab, name: result.name, savedId: result._id, unsaved: false } : tab));
+      setSaving(false);
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+  }
+
+  return <div className="page workspace-page"><header className="workspace-heading"><div><h1>API workspace</h1><p>Build, send and inspect your API requests.</p></div><button className="btn" onClick={addTab}><Plus size={16} />New request</button></header><div className="workspace-container"><div className="tabs-bar"><div className="tabs-scroll">{tabs.map((tab) => <div key={tab.id} className={`tab ${tab.id === active ? 'active' : ''}`}><button className="tab-label" onClick={() => setActive(tab.id)}>{tab.name}{tab.unsaved && <span> •</span>}</button><button className="tab-close" aria-label={`Close ${tab.name}`} onClick={() => closeTab(tab.id)}><X size={15} /></button></div>)}</div><button className="btn" aria-label="New tab" onClick={addTab}><Plus size={16} /></button></div>
+    <div className="workspace-split"><div className="request-panel"><h2 className="workspace-panel-title"><Radio size={17} aria-hidden="true" />Request</h2>{current && <><RequestEditor key={current.id} initialValue={current.data} onChange={change} onSave={send} loading={Boolean(loading[active])} /><button className="btn" onClick={openSave}><Save size={16} />Save request</button></>}</div><div className="response-panel"><h2 className="workspace-panel-title"><ArrowDownToLine size={17} aria-hidden="true" />Response</h2><ResponseViewer response={responses[active]} loading={Boolean(loading[active])} /></div></div></div>
+    {saving && <div className="modal-overlay"><div className="modal-dialog"><h3>Save request</h3><label className="form-field">Name<input value={saveName} onChange={(event) => setSaveName(event.target.value)} /></label><label className="form-field">Collection<select value={collectionId} onChange={(event) => { setCollectionId(event.target.value); setFolderId(''); }}><option value="">No collection</option>{collections.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label>{collectionId && <label className="form-field">Folder<select value={folderId} onChange={(event) => setFolderId(event.target.value)}><option value="">Root</option>{collections.find((item) => item._id === collectionId)?.folders?.map((folder) => <option key={folder._id} value={folder._id}>{folder.name}</option>)}</select></label>}{error && <p role="alert" className="form-error">{error}</p>}<div className="modal-actions"><button className="btn" onClick={() => setSaving(false)}>Cancel</button><button className="btn primary" onClick={save}>Save</button></div></div></div>}
+  </div>;
+}

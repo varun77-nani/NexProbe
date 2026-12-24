@@ -7,6 +7,7 @@ const historySchema = new mongoose.Schema({
   statusCode: { type: Number, min: 0, max: 599, default: null },
   responseTime: { type: Number, min: 0, default: null },
   timestamp: { type: Date, default: Date.now, required: true },
+  request: { type: mongoose.Schema.Types.Mixed, default: undefined },
 });
 
 historySchema.index({ userId: 1, timestamp: -1 });

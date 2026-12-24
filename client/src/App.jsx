@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
-import { ArrowRight, Send, Code, Shield, Zap, Eye, Upload, Share2 } from 'lucide-react';
+import { ArrowRight, Send, Shield, Zap, Eye, Upload, Share2 } from 'lucide-react';
 import { getHealth } from './services/api.js';
 import { AuthProvider } from './context/AuthContext.jsx';
 import Brand from './components/Brand.jsx';
+import NexProbeMark from './components/NexProbeMark.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import AppShell from './layouts/AppShell.jsx';
 import AuthPage from './pages/AuthPage.jsx';
@@ -11,6 +12,7 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import WorkspacePage from './pages/WorkspacePage.jsx';
 import CollectionsPage from './pages/CollectionsPage.jsx';
 import HistoryPage from './pages/HistoryPage.jsx';
+import SettingsPage from './pages/SettingsPage.jsx';
 
 function Landing() {
   const [health, setHealth] = useState({ status: 'loading' });
@@ -41,9 +43,9 @@ function Landing() {
 
   return (
     <main className="landing-shell">
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '40px' }}>
+      <header className="landing-header" id="top">
         <Brand />
-        <nav style={{ display: 'flex', gap: '8px' }}>
+        <nav aria-label="Account">
           <Link className="btn" to="/signin">Sign in</Link>
           <Link className="btn primary" to="/signup">Create account</Link>
         </nav>
@@ -51,47 +53,24 @@ function Landing() {
 
       <section className="landing-hero">
         <div>
+          <p className="landing-eyebrow">API TESTING & MANAGEMENT</p>
           <h1>Explore. Test. Validate.</h1>
           <p className="description">
             A focused workspace for understanding your APIs. Build requests, inspect responses, and manage collections with confidence.
           </p>
-          <div style={{ display: 'flex', gap: '12px', marginBottom: '20px' }}>
+          <div className="landing-actions">
             <Link className="btn primary" to="/signup">Get started <ArrowRight className="icon" /></Link>
             <Link className="btn" to="/signin">Sign in</Link>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: 'var(--muted)' }}>
-            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: isConnected ? 'var(--success)' : '#ccc' }} />
+          <div className="landing-status" role="status">
+            <div className={isConnected ? 'connection-dot connected' : 'connection-dot'} />
             {connectionLabel}
           </div>
         </div>
 
-        <div className="landing-example">
-          <div className="landing-example-pane">
-            <div className="landing-example-label">Request</div>
-            <div className="landing-example-method">POST</div>
-            <div className="landing-example-url">api.example.com/users</div>
-            <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '4px' }}>
-              Headers<br />
-              Content-Type: application/json
-            </div>
-            <div className="landing-example-json">{`{
-  "name": "Alice",
-  "email": "alice@example.com"
-}`}</div>
-          </div>
-          <div className="landing-example-pane">
-            <div className="landing-example-label">Response</div>
-            <div className="landing-example-status">201 Created</div>
-            <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '4px' }}>
-              Time: 142ms | Size: 256B
-            </div>
-            <div className="landing-example-json">{`{
-  "id": "usr_123",
-  "name": "Alice",
-  "email": "alice@example.com",
-  "createdAt": "2026-01-15T..."
-}`}</div>
-          </div>
+        <div className="landing-symbol" aria-label="NexProbe workspace symbol">
+          <NexProbeMark className="landing-mark" decorative={false} />
+          <span>Built for the way you work with APIs.</span>
         </div>
       </section>
 
@@ -153,9 +132,9 @@ function Landing() {
       <footer className="landing-footer">
         <div>© 2026 NexProbe. API testing reimagined.</div>
         <div style={{ display: 'flex', gap: '24px' }}>
-          <a href="#" style={{ color: 'var(--muted)', textDecoration: 'none' }}>GitHub</a>
-          <a href="#" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Docs</a>
-          <a href="#" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Issues</a>
+          <Link to="/signin" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Sign in</Link>
+          <Link to="/signup" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Create account</Link>
+          <a href="#top" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Back to top</a>
         </div>
       </footer>
     </main>
@@ -169,6 +148,7 @@ function AppPage() {
       <Route path="/workspace" element={<WorkspacePage />} />
       <Route path="/collections" element={<CollectionsPage />} />
       <Route path="/history" element={<HistoryPage />} />
+      <Route path="/settings" element={<SettingsPage />} />
       <Route path="*" element={<div className="page"><h1>Not found</h1></div>} />
     </Routes>
   );

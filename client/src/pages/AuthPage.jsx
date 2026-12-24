@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import Brand from '../components/Brand.jsx';
+import FirebaseAuth from '../components/FirebaseAuth.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiErrorMessage } from '../services/api.js';
 import { validateAuth } from '../utils/authValidation.js';
 
 export default function AuthPage({ register = false }) {
-  const { user, loading, authenticate } = useAuth();
+  const { user, loading, authenticate, authenticateFirebase } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [values, setValues] = useState({ name: '', email: '', password: '' });
@@ -16,7 +17,7 @@ export default function AuthPage({ register = false }) {
   const [submitting, setSubmitting] = useState(false);
   const destination = location.state?.from ? `${location.state.from.pathname}${location.state.from.search || ''}` : '/dashboard';
 
-  if (loading) return <div className="auth-layout"><p style={{ color: 'var(--muted)' }}>Checking your session...</p></div>;
+  if (loading) return <div className="auth-layout"><p className="auth-loading" role="status">Checking your session...</p></div>;
   if (user) return <Navigate to={destination} replace />;
 
   function update(event) {
@@ -47,19 +48,20 @@ export default function AuthPage({ register = false }) {
   return (
     <div className="auth-layout">
       <div className="auth-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '24px' }}>
+        <div className="auth-brand">
           <Brand />
         </div>
-        <h1 style={{ textAlign: 'center', marginBottom: '8px' }}>{register ? 'Create account' : 'Sign in'}</h1>
-        <p className="description" style={{ textAlign: 'center', marginBottom: '24px' }}>
+        <h1>{register ? 'Create account' : 'Sign in'}</h1>
+        <p className="description">
           {register ? 'Start organizing and testing your APIs.' : 'Sign in to continue to NexProbe.'}
         </p>
 
         <form onSubmit={submit} noValidate>
           {register && (
             <div className="form-field">
-              <label>Full name</label>
+              <label htmlFor="auth-name">Full name</label>
               <input
+                id="auth-name"
                 name="name"
                 type="text"
                 autoComplete="name"
@@ -74,8 +76,9 @@ export default function AuthPage({ register = false }) {
           )}
 
           <div className="form-field">
-            <label>Email address</label>
+            <label htmlFor="auth-email">Email address</label>
             <input
+              id="auth-email"
               name="email"
               type="email"
               autoComplete="email"
@@ -89,8 +92,9 @@ export default function AuthPage({ register = false }) {
           </div>
 
           <div className="form-field">
-            <label>Password</label>
+            <label htmlFor="auth-password">Password</label>
             <input
+              id="auth-password"
               name="password"
               type="password"
               autoComplete={register ? 'new-password' : 'current-password'}
@@ -103,14 +107,15 @@ export default function AuthPage({ register = false }) {
             {errors.password && <span id="password-error" className="form-error">{errors.password}</span>}
           </div>
 
-          {message && <p className="form-error" role="alert" style={{ marginBottom: '16px' }}>{message}</p>}
+          {message && <p className="form-error" role="alert">{message}</p>}
 
-          <button className="btn primary" style={{ width: '100%' }} type="submit" disabled={submitting}>
+          <button className="btn primary auth-submit" type="submit" disabled={submitting}>
             {submitting ? 'Please wait...' : register ? 'Create account' : 'Sign in'}
             <ArrowRight className="icon" />
           </button>
         </form>
 
+        <FirebaseAuth onToken={async (token) => { await authenticateFirebase(token); navigate(destination, { replace: true }); }} register={register} />
         <div className="auth-switch">
           {register ? 'Already have an account?' : 'New to NexProbe?'} <Link to={register ? '/signin' : '/signup'} state={location.state}>{register ? 'Sign in' : 'Create account'}</Link>
         </div>

@@ -1,13 +1,16 @@
 import { useState, useEffect } from 'react';
 import { Search, Trash2, Copy } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { getRequestHistory } from '../services/requestService.js';
-import { api } from '../services/api.js';
+import { api, apiErrorMessage } from '../services/api.js';
 
 function HistoryPage() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
 
   useEffect(() => {
     loadHistory();
@@ -19,8 +22,7 @@ function HistoryPage() {
       const response = await getRequestHistory(100);
       setHistory(response || []);
     } catch (err) {
-      console.error('Failed to load history:', err);
-      setHistory([]);
+      setError(apiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -33,12 +35,8 @@ function HistoryPage() {
       await api.delete('/history');
       setHistory([]);
     } catch (err) {
-      alert('Failed to clear history');
+      setError(apiErrorMessage(err));
     }
-  };
-
-  const handleDeleteEntry = (id) => {
-    setHistory(history.filter(h => h._id !== id));
   };
 
   const handleCopyUrl = (url) => {
@@ -50,7 +48,7 @@ function HistoryPage() {
                          item.method.includes(searchTerm.toUpperCase());
     const matchesFilter = filterStatus === 'all' ||
                          (filterStatus === 'success' && item.statusCode >= 200 && item.statusCode < 400) ||
-                         (filterStatus === 'error' && item.statusCode >= 400);
+                         (filterStatus === 'error' && (!item.statusCode || item.statusCode >= 400));
     return matchesSearch && matchesFilter;
   });
 
@@ -83,6 +81,7 @@ function HistoryPage() {
           </button>
         )}
       </div>
+      {error && <p role="alert" className="form-error">{error}</p>}
 
       {history.length > 0 && (
         <div className="history-controls" style={{ display: 'flex', gap: '12px', marginBottom: '24px' }}>
@@ -166,6 +165,7 @@ function HistoryPage() {
                       >
                         <Copy size={14} />
                       </button>
+                      <button className="btn" onClick={() => navigate('/workspace', { state: { request: { method: item.method, url: item.url, ...(item.request || {}), name: 'History request' } } })}>Reopen</button>
                     </div>
                   </td>
                 </tr>

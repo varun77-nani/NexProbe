@@ -1,179 +1,117 @@
+import mongoose from 'mongoose';
 import { SavedRequest } from '../models/SavedRequest.js';
 import { Collection } from '../models/Collection.js';
 import { RequestHistory } from '../models/RequestHistory.js';
 import { executeRequest } from '../services/requestExecutor.js';
+import { HttpError } from '../utils/httpError.js';
 
-export const executeRequestHandler = async (req, res) => {
-  try {
-    const { method, url, headers = {}, body = null, params = {} } = req.body;
-    const userId = req.user._id;
-    
-    if (!method || !url) {
-      return res.status(400).json({ error: 'Method and URL are required' });
-    }
-    
-    const startTime = Date.now();
-    
-    try {
-      const result = await executeRequest(method, url, headers, body, 30000);
-      const responseTime = Date.now() - startTime;
-      
-      await RequestHistory.create({
-        userId,
-        method: method.toUpperCase(),
-        url,
-        statusCode: result.status,
-        responseTime,
-        timestamp: new Date(),
-      });
-      
-      res.json({
-        status: result.status,
-        headers: result.headers,
-        body: result.body,
-        time: result.time,
-        size: result.size,
-      });
-    } catch (err) {
-      const responseTime = Date.now() - startTime;
-      
-      await RequestHistory.create({
-        userId,
-        method: method.toUpperCase(),
-        url,
-        statusCode: null,
-        responseTime,
-        timestamp: new Date(),
-      });
-      
-      res.status(400).json({ error: err.message });
-    }
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-};
+const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
+const bodyTypes = new Set(['json', 'raw', 'form-urlencoded', 'form-data']);
 
-export const saveRequestHandler = async (req, res) => {
-  try {
-    const { name, method, url, params, headers, body, bodyType, authentication, collectionId, folderId } = req.body;
-    const userId = req.user._id;
-    
-    if (!name || !method || !url) {
-      return res.status(400).json({ error: 'Name, method, and URL are required' });
-    }
-    
-    if (collectionId) {
-      const collection = await Collection.findOne({ _id: collectionId, userId });
-      if (!collection) {
-        return res.status(403).json({ error: 'Collection not found' });
+function objectId(value) {
+  if (!mongoose.isObjectIdOrHexString(value)) throw new HttpError(400, 'Invalid identifier.');
+  return value;
+}
+
+function validate(data, saving = false) {
+  if (saving && (typeof data.name !== 'string' || !data.name.trim() || data.name.length > 200)) throw new HttpError(400, 'A request name is required (maximum 200 characters).');
+  if (typeof data.url !== 'string' || !data.url.trim() || data.url.length > 4096 || !methods.has(String(data.method).toUpperCase())) throw new HttpError(400, 'A valid HTTP method and URL are required.');
+  if (data.bodyType && !bodyTypes.has(data.bodyType)) throw new HttpError(400, 'Unsupported request body format.');
+  if (data.headers && (typeof data.headers !== 'object' || Array.isArray(data.headers))) throw new HttpError(400, 'Headers must be an object.');
+  if (data.authentication && !['none', 'bearer', 'basic', 'api-key'].includes(data.authentication.type || 'none')) throw new HttpError(400, 'Unsupported authentication type.');
+  return { ...data, method: data.method.toUpperCase() };
+}
+
+function cleanFields(value, auth = {}) {
+  auth ||= {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const secret = /authorization|cookie|token|secret|password|api[-_]?key/i;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !secret.test(key) && (auth.apiKeyLocation !== 'header' || key.toLowerCase() !== auth.apiKeyName?.toLowerCase())));
+}
+
+async function collectionFor(userId, collectionId, folderId, collections) {
+  if (!collectionId) return null;
+  const collection = await collections.findOne({ _id: objectId(collectionId), userId });
+  if (!collection) throw new HttpError(404, 'Collection not found.');
+  if (folderId && !collection.folders?.some((folder) => String(folder._id) === String(folderId))) throw new HttpError(404, 'Folder not found.');
+  return collection;
+}
+
+export function createRequestHandlers({ history = RequestHistory, requests = SavedRequest, collections = Collection, execute = executeRequest } = {}) {
+  return {
+    async execute(req, res) {
+      const config = validate(req.body || {});
+      const userId = req.user.id;
+      const start = Date.now();
+      let result;
+      let failure;
+      try {
+        result = await execute(config.method, config.url, config.headers, config.body, 30000, { params: config.params, bodyType: config.bodyType, authentication: config.authentication });
+      } catch (error) {
+        failure = error;
       }
-    }
-    
-    const savedRequest = await SavedRequest.create({
-      userId,
-      collectionId: collectionId || null,
-      folderId: folderId || null,
-      name,
-      method: method.toUpperCase(),
-      url,
-      params: params || {},
-      headers: headers || {},
-      body: body || '',
-      bodyType: bodyType || 'json',
-      authentication: authentication || { type: 'none' },
-    });
-    
-    res.status(201).json(savedRequest);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to save request' });
-  }
-};
+      await history.create({
+        userId, method: config.method, url: config.url, statusCode: result?.status ?? null, responseTime: Date.now() - start, timestamp: new Date(),
+        request: { params: cleanFields(config.params), headers: cleanFields(config.headers, config.authentication), bodyType: config.bodyType || 'json' },
+      });
+      if (failure) {
+        const status = /timed out/i.test(failure.message) ? 408 : /too large/i.test(failure.message) ? 413 : /private|reserved|hostname|redirect|URL|header|JSON|multipart|method/i.test(failure.message) ? 400 : 502;
+        throw new HttpError(status, failure.message);
+      }
+      return res.json({ success: true, data: result });
+    },
+    async save(req, res) {
+      const data = validate(req.body || {}, true);
+      await collectionFor(req.user.id, data.collectionId, data.folderId, collections);
+      const request = await requests.create({ userId: req.user.id, name: data.name.trim(), method: data.method, url: data.url, params: data.params || {}, headers: data.headers || {}, body: data.body || '', bodyType: data.bodyType || 'json', authentication: data.authentication || { type: 'none' }, collectionId: data.collectionId || null, folderId: data.folderId || null });
+      return res.status(201).json({ success: true, data: request });
+    },
+    async list(req, res) {
+      const filter = { userId: req.user.id };
+      if (req.query.collectionId) filter.collectionId = objectId(req.query.collectionId);
+      const data = await requests.find(filter).sort({ createdAt: -1 });
+      return res.json({ success: true, data });
+    },
+    async get(req, res) {
+      const data = await requests.findOne({ _id: objectId(req.params.id), userId: req.user.id });
+      if (!data) throw new HttpError(404, 'Request not found.');
+      return res.json({ success: true, data });
+    },
+    async update(req, res) {
+      const data = await requests.findOne({ _id: objectId(req.params.id), userId: req.user.id });
+      if (!data) throw new HttpError(404, 'Request not found.');
+      const update = validate({ ...data.toObject(), ...(req.body || {}) }, true);
+      await collectionFor(req.user.id, update.collectionId, update.folderId, collections);
+      for (const key of ['name', 'method', 'url', 'params', 'headers', 'body', 'bodyType', 'authentication', 'collectionId', 'folderId']) {
+        if (key in (req.body || {})) data[key] = update[key];
+      }
+      await data.save();
+      return res.json({ success: true, data });
+    },
+    async remove(req, res) {
+      const data = await requests.findOneAndDelete({ _id: objectId(req.params.id), userId: req.user.id });
+      if (!data) throw new HttpError(404, 'Request not found.');
+      return res.json({ success: true });
+    },
+    async history(req, res) {
+      const limit = Number(req.query.limit ?? 50);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, 'History limit must be between 1 and 200.');
+      const data = await history.find({ userId: req.user.id }).sort({ timestamp: -1 }).limit(limit);
+      return res.json({ success: true, data });
+    },
+    async clear(req, res) {
+      await history.deleteMany({ userId: req.user.id });
+      return res.json({ success: true });
+    },
+  };
+}
 
-export const getSavedRequestHandler = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const userId = req.user._id;
-    
-    const request = await SavedRequest.findOne({ _id: id, userId });
-    if (!request) {
-      return res.status(404).json({ error: 'Request not found' });
-    }
-    
-    res.json(request);
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-};
-
-export const updateSavedRequestHandler = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const userId = req.user._id;
-    const { name, method, url, params, headers, body, bodyType, authentication } = req.body;
-    
-    const request = await SavedRequest.findOne({ _id: id, userId });
-    if (!request) {
-      return res.status(404).json({ error: 'Request not found' });
-    }
-    
-    if (name) request.name = name;
-    if (method) request.method = method.toUpperCase();
-    if (url) request.url = url;
-    if (params) request.params = params;
-    if (headers) request.headers = headers;
-    if (body !== undefined) request.body = body;
-    if (bodyType) request.bodyType = bodyType;
-    if (authentication) request.authentication = authentication;
-    
-    await request.save();
-    res.json(request);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to update request' });
-  }
-};
-
-export const deleteSavedRequestHandler = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const userId = req.user._id;
-    
-    const request = await SavedRequest.findOneAndDelete({ _id: id, userId });
-    if (!request) {
-      return res.status(404).json({ error: 'Request not found' });
-    }
-    
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to delete request' });
-  }
-};
-
-export const listSavedRequestsHandler = async (req, res) => {
-  try {
-    const userId = req.user._id;
-    const { collectionId } = req.query;
-    
-    const query = { userId };
-    if (collectionId) query.collectionId = collectionId;
-    
-    const requests = await SavedRequest.find(query).sort({ createdAt: -1 });
-    res.json(requests);
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-};
-
-export const getRequestHistoryHandler = async (req, res) => {
-  try {
-    const userId = req.user._id;
-    const { limit = 50 } = req.query;
-    
-    const history = await RequestHistory.find({ userId })
-      .sort({ timestamp: -1 })
-      .limit(parseInt(limit));
-    
-    res.json(history);
-  } catch (err) {
-    res.status(500).json({ error: 'Server error' });
-  }
-};
+const handlers = createRequestHandlers();
+export const executeRequestHandler = handlers.execute;
+export const saveRequestHandler = handlers.save;
+export const getSavedRequestHandler = handlers.get;
+export const updateSavedRequestHandler = handlers.update;
+export const deleteSavedRequestHandler = handlers.remove;
+export const listSavedRequestsHandler = handlers.list;
+export const getRequestHistoryHandler = handlers.history;
+export const clearHistoryHandler = handlers.clear;

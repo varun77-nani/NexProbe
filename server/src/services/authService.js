@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config/env.js';
 import { User, publicUser } from '../models/User.js';
 import { HttpError } from '../utils/httpError.js';
+import { firebaseConfigured, verifyFirebaseToken } from './firebaseService.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -43,14 +44,18 @@ export function validateProfile(body) {
 }
 
 export const userStore = {
-  findByEmail: (email) => User.findOne({ email }).select('+password').exec(),
-  findById: (id) => User.findById(id).exec(),
+  findByEmail: (email) => User.findOne({ email }).select('+password +firebaseUid').exec(),
+  findById: (id) => User.findById(id).select('+firebaseUid').exec(),
+  findByFirebaseUid: (uid) => User.findOne({ firebaseUid: uid }).select('+firebaseUid').exec(),
+  findByIdWithPassword: (id) => User.findById(id).select('+password +firebaseUid').exec(),
   create: (data) => User.create(data),
-  updateName: (id, name) => User.findByIdAndUpdate(id, { name }, { new: true, runValidators: true }).exec(),
+  updateName: (id, name) => User.findByIdAndUpdate(id, { name }, { new: true, runValidators: true }).select('+firebaseUid').exec(),
+  linkFirebase: (id, uid) => User.findByIdAndUpdate(id, { firebaseUid: uid }, { new: true, runValidators: true }).select('+firebaseUid').exec(),
+  unlinkFirebase: (id) => User.findByIdAndUpdate(id, { $unset: { firebaseUid: 1 } }, { new: true, runValidators: true }).exec(),
 };
 
 export function createAuthService({
-  users = userStore, secret = config.jwtSecret, expiresIn = config.jwtExpiresIn,
+  users = userStore, secret = config.jwtSecret, expiresIn = config.jwtExpiresIn, firebaseVerify = verifyFirebaseToken,
 } = {}) {
   const dummyHash = bcrypt.hashSync('nexprobe-dummy-password', 10);
 
@@ -60,6 +65,13 @@ export function createAuthService({
 
   function session(user) {
     return { user: publicUser(user), token: tokenFor(user) };
+  }
+
+  async function firebaseIdentity(token) {
+    const decoded = await firebaseVerify(token);
+    if (!decoded?.uid || !decoded.email || !decoded.email_verified) throw new HttpError(401, 'Verify your Firebase email address before continuing.');
+    if (config.firebaseProjectId && decoded.aud && decoded.aud !== config.firebaseProjectId) throw new HttpError(401, 'The Firebase token belongs to another project.');
+    return { uid: decoded.uid, email: normalizeEmail(decoded.email), name: typeof decoded.name === 'string' ? decoded.name.trim().slice(0, 80) : '' };
   }
 
   return {
@@ -82,6 +94,33 @@ export function createAuthService({
       const matches = await bcrypt.compare(data.password, user?.password || dummyHash);
       if (!user || !matches) throw new HttpError(401, 'Invalid email or password.');
       return session(user);
+    },
+    async firebaseLogin(token) {
+      const identity = await firebaseIdentity(token);
+      let user = await users.findByFirebaseUid(identity.uid);
+      if (!user) {
+        const existing = await users.findByEmail(identity.email);
+        if (existing) throw new HttpError(409, 'An account already exists with this email. Sign in with your NexProbe password, then connect Firebase in Settings.');
+        const name = identity.name.length >= 2 ? identity.name : identity.email.split('@')[0].slice(0, 80);
+        user = await users.create({ name, email: identity.email, firebaseUid: identity.uid });
+      }
+      return session(user);
+    },
+    async linkFirebase(id, token) {
+      const identity = await firebaseIdentity(token);
+      const user = await users.findByIdWithPassword(id);
+      if (!user) throw new HttpError(401, 'Your session is no longer valid. Please sign in again.');
+      if (normalizeEmail(user.email) !== identity.email) throw new HttpError(409, 'Use a Firebase account with the same verified email address.');
+      if (user.firebaseUid && user.firebaseUid !== identity.uid) throw new HttpError(409, 'Disconnect the current Firebase account before connecting another one.');
+      const existing = await users.findByFirebaseUid(identity.uid);
+      if (existing && String(existing._id || existing.id) !== id) throw new HttpError(409, 'This Firebase account is already connected to another NexProbe account.');
+      return publicUser(await users.linkFirebase(id, identity.uid));
+    },
+    async unlinkFirebase(id) {
+      const user = await users.findByIdWithPassword(id);
+      if (!user) throw new HttpError(401, 'Your session is no longer valid. Please sign in again.');
+      if (!user.password) throw new HttpError(409, 'A NexProbe password is required before disconnecting Firebase.');
+      return publicUser(await users.unlinkFirebase(id));
     },
     async getUser(id) {
       const user = await users.findById(id);

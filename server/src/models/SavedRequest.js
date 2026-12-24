@@ -19,11 +19,10 @@ const savedRequestSchema = new mongoose.Schema({
   url: { type: String, required: true, maxlength: 4096 },
   params: { type: Map, of: String, default: new Map() },
   headers: { type: Map, of: String, default: new Map() },
-  body: { type: String, default: '' },
+  body: { type: mongoose.Schema.Types.Mixed, default: '' },
   bodyType: { type: String, enum: ['json', 'raw', 'form-data', 'form-urlencoded'], default: 'json' },
   authentication: { type: authSchema, default: () => ({}) },
-  createdAt: { type: Date, default: Date.now },
-});
+}, { timestamps: true });
 
 savedRequestSchema.index({ userId: 1, collectionId: 1, createdAt: -1 });
 savedRequestSchema.index({ userId: 1, createdAt: -1 });

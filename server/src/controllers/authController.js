@@ -1,4 +1,5 @@
 import { HttpError } from '../utils/httpError.js';
+import { firebaseConfigured } from '../services/firebaseService.js';
 
 export function createAuthController(auth, getStatus) {
   function databaseReady() {
@@ -15,6 +16,22 @@ export function createAuthController(auth, getStatus) {
       databaseReady();
       const data = await auth.login(request.body);
       return response.json({ success: true, data });
+    },
+    firebaseStatus(_request, response) {
+      return response.json({ success: true, data: { configured: firebaseConfigured() } });
+    },
+    async firebaseLogin(request, response) {
+      databaseReady();
+      const data = await auth.firebaseLogin(request.body?.idToken);
+      return response.json({ success: true, data });
+    },
+    async linkFirebase(request, response) {
+      const user = await auth.linkFirebase(request.user.id, request.body?.idToken);
+      return response.json({ success: true, data: { user } });
+    },
+    async unlinkFirebase(request, response) {
+      const user = await auth.unlinkFirebase(request.user.id);
+      return response.json({ success: true, data: { user } });
     },
     me(request, response) {
       return response.json({ success: true, data: { user: request.user } });

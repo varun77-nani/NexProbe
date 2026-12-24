@@ -3,11 +3,12 @@ import mongoose from 'mongoose';
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
   email: { type: String, required: true, unique: true, trim: true, lowercase: true, maxlength: 254 },
-  password: { type: String, required: true, select: false },
+  password: { type: String, required: function () { return !this.firebaseUid; }, select: false },
+  firebaseUid: { type: String, unique: true, sparse: true, select: false },
 }, { timestamps: { createdAt: true, updatedAt: false } });
 
 export function publicUser(user) {
-  return { id: String(user._id || user.id), name: user.name, email: user.email, createdAt: user.createdAt };
+  return { id: String(user._id || user.id), name: user.name, email: user.email, createdAt: user.createdAt, firebaseLinked: Boolean(user.firebaseUid) };
 }
 
 export const User = mongoose.model('User', userSchema);

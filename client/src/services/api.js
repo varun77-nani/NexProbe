@@ -36,6 +36,26 @@ export async function getDashboard(options = {}, client = api) {
   return response.data;
 }
 
+export async function firebaseStatus(client = api) {
+  const response = await client.get('/auth/firebase/status');
+  return response.data;
+}
+
+export async function firebaseLogin(idToken, client = api) {
+  const response = await client.post('/auth/firebase', { idToken });
+  return response.data;
+}
+
+export async function linkFirebase(idToken, client = api) {
+  const response = await client.post('/auth/firebase/link', { idToken });
+  return response.data;
+}
+
+export async function unlinkFirebase(client = api) {
+  const response = await client.delete('/auth/firebase/link');
+  return response.data;
+}
+
 export function apiErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
   return error.response?.data?.message || (error.request ? 'Cannot reach the API. Please try again.' : fallback);
 }

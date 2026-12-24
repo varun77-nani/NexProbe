@@ -1,17 +1,20 @@
 import { api } from './api.js';
 
-export const executeRequest = async (method, url, headers = {}, body = null, params = {}) => {
-  return api.post('/requests/execute', {
+export const executeRequest = async (method, url, headers = {}, body = null, params = {}, bodyType = 'json', authentication = {}) => {
+  const response = await api.post('/requests/execute', {
     method,
     url,
     headers,
     body,
     params,
+    bodyType,
+    authentication,
   });
+  return response.data.data;
 };
 
 export const saveRequest = async (name, method, url, params, headers, body, bodyType, authentication, collectionId, folderId) => {
-  return api.post('/requests', {
+  const response = await api.post('/requests', {
     name,
     method,
     url,
@@ -23,25 +26,31 @@ export const saveRequest = async (name, method, url, params, headers, body, body
     collectionId,
     folderId,
   });
+  return response.data.data;
 };
 
 export const getSavedRequest = async (id) => {
-  return api.get(`/requests/${id}`);
+  const response = await api.get(`/requests/${id}`);
+  return response.data.data;
 };
 
 export const updateSavedRequest = async (id, data) => {
-  return api.patch(`/requests/${id}`, data);
+  const response = await api.patch(`/requests/${id}`, data);
+  return response.data.data;
 };
 
 export const deleteSavedRequest = async (id) => {
-  return api.delete(`/requests/${id}`);
+  const response = await api.delete(`/requests/${id}`);
+  return response.data;
 };
 
 export const listSavedRequests = async (collectionId = null) => {
   const params = collectionId ? { collectionId } : {};
-  return api.get('/requests', { params });
+  const response = await api.get('/requests', { params });
+  return response.data.data;
 };
 
 export const getRequestHistory = async (limit = 50) => {
-  return api.get('/history', { params: { limit } });
+  const response = await api.get('/history', { params: { limit } });
+  return response.data.data;
 };

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Plus, Folder, Clock } from 'lucide-react';
-import { api } from '../services/api.js';
+import { Plus, Folder, Clock, Radio } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { api, apiErrorMessage } from '../services/api.js';
 
 export default function DashboardPage() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function fetchDashboard() {
@@ -12,7 +14,7 @@ export default function DashboardPage() {
         const response = await api.get('/dashboard');
         setStats(response.data.data);
       } catch (error) {
-        console.error('Failed to load dashboard:', error);
+        setError(apiErrorMessage(error));
       } finally {
         setLoading(false);
       }
@@ -34,19 +36,20 @@ export default function DashboardPage() {
     return (
       <div className="page">
         <h1>Dashboard</h1>
-        <p style={{ color: 'var(--muted)' }}>Unable to load dashboard</p>
+        <p role="alert" style={{ color: 'var(--danger)' }}>{error || 'Unable to load dashboard'}</p>
       </div>
     );
   }
 
-  const total = stats.requestCount || 0;
-  const successful = stats.successfulCount || 0;
-  const failed = stats.failedCount || 0;
+  const total = stats.metrics?.total ?? stats.requestCount ?? 0;
+  const successful = stats.metrics?.successful ?? stats.successfulCount ?? 0;
+  const failed = stats.metrics?.failed ?? stats.failedCount ?? 0;
 
   return (
     <div className="page">
       <div className="page-title">
         <h1>Dashboard</h1>
+        <Link className="btn primary" to="/workspace"><Radio className="icon" />New request</Link>
       </div>
 
       <div className="stat-strip">
@@ -62,20 +65,22 @@ export default function DashboardPage() {
           <div className="stat-label">Failed (4xx, 5xx)</div>
           <div className="stat-value" style={{ color: 'var(--danger)' }}>{failed}</div>
         </div>
+        <div className="stat-card"><div className="stat-label">Saved collections</div><div className="stat-value">{stats.metrics?.collections ?? stats.collections?.length ?? 0}</div></div>
       </div>
+      {stats.activity && <p style={{ color: 'var(--muted)', marginBottom: '20px' }}>Recent API activity: {stats.activity.reduce((sum, day) => sum + day.total, 0)} requests in the last 7 days.</p>}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
         <section>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
             <h2>Recent History</h2>
-            <button className="btn" title="View all history">
+            <Link className="btn" to="/history" title="View all history">
               <Clock className="icon" />
               All
-            </button>
+            </Link>
           </div>
 
           {stats.recentHistory && stats.recentHistory.length > 0 ? (
-            <div className="table">
+            <table className="table">
               <thead>
                 <tr>
                   <th>Method</th>
@@ -98,7 +103,7 @@ export default function DashboardPage() {
                     : '';
 
                   return (
-                    <tr key={item._id}>
+                    <tr key={item.id || item._id}>
                       <td><span className={`method-badge ${methodClass}`}>{item.method}</span></td>
                       <td style={{ fontSize: '12px', fontFamily: '"JetBrains Mono", monospace', maxWidth: '250px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.url}>{item.url}</td>
                       <td>{item.statusCode ? <span className={`status-badge ${statusClass}`}>{item.statusCode}</span> : '—'}</td>
@@ -107,7 +112,7 @@ export default function DashboardPage() {
                   );
                 })}
               </tbody>
-            </div>
+            </table>
           ) : (
             <div className="empty-state">
               <Clock size={32} />
@@ -120,16 +125,16 @@ export default function DashboardPage() {
         <section>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
             <h2>Collections</h2>
-            <button className="btn primary" title="Create a new collection">
+            <Link className="btn primary" to="/collections?new=1" title="Create a new collection">
               <Plus className="icon" />
               New
-            </button>
+            </Link>
           </div>
 
           {stats.collections && stats.collections.length > 0 ? (
             <div style={{ display: 'grid', gap: '12px' }}>
               {stats.collections.map((collection) => (
-                <div key={collection._id} style={{ padding: '16px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', cursor: 'pointer', transition: 'all var(--transition)' }} onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.background = 'var(--bg)'; }} onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.background = 'var(--surface)'; }}>
+                <Link key={collection.id || collection._id} to={`/collections?selected=${collection.id || collection._id}`} style={{ padding: '16px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', color: 'inherit', textDecoration: 'none' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <Folder size={20} style={{ color: 'var(--primary)' }} />
                     <div>
@@ -137,7 +142,7 @@ export default function DashboardPage() {
                       {collection.description && <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }}>{collection.description}</div>}
                     </div>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           ) : (
@@ -145,10 +150,10 @@ export default function DashboardPage() {
               <Folder size={32} />
               <h3>No collections yet</h3>
               <p>Create a collection to organize your API requests by project or domain.</p>
-              <button className="btn primary" style={{ marginTop: '16px' }}>
+              <Link className="btn primary" to="/collections?new=1" style={{ marginTop: '16px' }}>
                 <Plus className="icon" />
                 Create Collection
-              </button>
+              </Link>
             </div>
           )}
         </section>

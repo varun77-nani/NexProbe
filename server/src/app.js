@@ -11,7 +11,7 @@ export function createApp({ getStatus = getDatabaseStatus, clientUrl = config.cl
   const app = express();
   app.disable('x-powered-by');
   app.use(cors({ origin: (origin, callback) => callback(null, !origin || origin === clientUrl) }));
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '6mb' }));
   app.use('/api', createApiRouter(getStatus, auth, dashboard));
   app.use(notFound);
   app.use(errorHandler);

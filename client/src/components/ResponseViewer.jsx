@@ -40,7 +40,7 @@ function ResponseViewer({ response, loading }) {
     );
   }
 
-  const { status, headers, body, time, size } = response;
+  const { status, headers = {}, body = '', time = 0, size = 0 } = response;
   const statusClass = status >= 200 && status < 400 ? 'success' : status >= 400 ? 'error' : 'info';
   
   let parsedBody = body;
@@ -54,7 +54,8 @@ function ResponseViewer({ response, loading }) {
     isJSON = false;
   }
 
-  const displayBody = isJSON ? JSON.stringify(parsedBody, null, 2) : body;
+  const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
+  const displayBody = tab === 'raw' ? rawBody : isJSON ? JSON.stringify(parsedBody, null, 2) : rawBody;
   
   let filteredBody = displayBody;
   if (searchTerm) {
@@ -145,7 +146,7 @@ function ResponseViewer({ response, loading }) {
           </div>
           <div className={`response-body ${wrap ? 'wrap' : ''}`}>
             <pre>
-              <code>{filteredBody || '(empty)'}</code>
+              <code>{tab === 'pretty' && isJSON ? <JsonTokens text={filteredBody || ''} /> : filteredBody || '(empty)'}</code>
             </pre>
           </div>
         </>
@@ -161,6 +162,19 @@ function ResponseViewer({ response, loading }) {
       )}
     </div>
   );
+}
+
+function JsonTokens({ text }) {
+  const token = /("(?:\\.|[^"\\])*"(?=\s*:))|("(?:\\.|[^"\\])*")|\b(true|false|null)\b|(-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+  const parts = [];
+  let position = 0;
+  for (const match of text.matchAll(token)) {
+    if (match.index > position) parts.push(text.slice(position, match.index));
+    parts.push(<span key={match.index} className={match[1] ? 'json-key' : match[2] ? 'json-string' : match[3] ? 'json-literal' : 'json-number'}>{match[0]}</span>);
+    position = match.index + match[0].length;
+  }
+  if (position < text.length) parts.push(text.slice(position));
+  return parts.length ? parts : '(empty)';
 }
 
 export default ResponseViewer;
