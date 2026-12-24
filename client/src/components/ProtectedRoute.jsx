@@ -1,11 +1,41 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
-export default function ProtectedRoute() {
+export default function ProtectedRoute({ children }) {
   const { user, loading, error, restore, logout } = useAuth();
   const location = useLocation();
-  if (loading) return <main className="shell"><p role="status">Checking your session...</p></main>;
-  if (error) return <main className="shell"><p role="alert">{error}</p><div className="page-actions"><button className="button" onClick={restore}>Try again</button><button className="button" onClick={logout}>Sign out</button></div></main>;
-  if (!user) return <Navigate to="/signin" state={{ from: location }} replace />;
-  return <Outlet />;
+
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', color: 'var(--muted)' }}>
+        <p>Checking your session...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', flexDirection: 'column', gap: '16px' }}>
+        <p role="alert" style={{ color: 'var(--danger)' }}>{error}</p>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button className="btn" onClick={restore}>Try again</button>
+          <button className="btn" onClick={logout}>Sign out</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/signin" state={{ from: location }} replace />;
+  }
+
+  return children ? (
+    <>
+      {children}
+      <Outlet />
+    </>
+  ) : (
+    <Outlet />
+  );
 }
+

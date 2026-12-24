@@ -1,0 +1,188 @@
+import { useState, useEffect } from 'react';
+import { Search, Trash2, Copy } from 'lucide-react';
+import { getRequestHistory } from '../services/requestService.js';
+import { api } from '../services/api.js';
+
+function HistoryPage() {
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState('all');
+
+  useEffect(() => {
+    loadHistory();
+  }, []);
+
+  const loadHistory = async () => {
+    try {
+      setLoading(true);
+      const response = await getRequestHistory(100);
+      setHistory(response || []);
+    } catch (err) {
+      console.error('Failed to load history:', err);
+      setHistory([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleClearHistory = async () => {
+    if (!confirm('Are you sure? This will permanently delete all history.')) return;
+
+    try {
+      await api.delete('/history');
+      setHistory([]);
+    } catch (err) {
+      alert('Failed to clear history');
+    }
+  };
+
+  const handleDeleteEntry = (id) => {
+    setHistory(history.filter(h => h._id !== id));
+  };
+
+  const handleCopyUrl = (url) => {
+    navigator.clipboard.writeText(url);
+  };
+
+  const filteredHistory = history.filter(item => {
+    const matchesSearch = item.url.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         item.method.includes(searchTerm.toUpperCase());
+    const matchesFilter = filterStatus === 'all' ||
+                         (filterStatus === 'success' && item.statusCode >= 200 && item.statusCode < 400) ||
+                         (filterStatus === 'error' && item.statusCode >= 400);
+    return matchesSearch && matchesFilter;
+  });
+
+  const getStatusClass = (status) => {
+    if (!status) return 'info';
+    if (status >= 200 && status < 300) return 'success';
+    if (status >= 300 && status < 400) return 'info';
+    if (status >= 400 && status < 500) return 'warning';
+    return 'error';
+  };
+
+  if (loading) {
+    return (
+      <div className="page">
+        <div className="empty-state">
+          <div className="loader" />
+          <h3>Loading history...</h3>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
+        <h1>History</h1>
+        {history.length > 0 && (
+          <button className="btn btn-secondary btn-sm" onClick={handleClearHistory} style={{ color: 'var(--danger)' }}>
+            <Trash2 size={16} /> Clear All
+          </button>
+        )}
+      </div>
+
+      {history.length > 0 && (
+        <div className="history-controls" style={{ display: 'flex', gap: '12px', marginBottom: '24px' }}>
+          <div className="search-box" style={{ flex: 1, maxWidth: 'none' }}>
+            <Search size={16} />
+            <input
+              type="text"
+              placeholder="Search by URL or method..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="form-field"
+            style={{ minWidth: '150px' }}
+          >
+            <option value="all">All</option>
+            <option value="success">Success (2xx-3xx)</option>
+            <option value="error">Error (4xx-5xx)</option>
+          </select>
+        </div>
+      )}
+
+      {filteredHistory.length === 0 ? (
+        <div className="empty-state">
+          <svg className="state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            <polyline points="9 22 9 12 15 12 15 22" />
+          </svg>
+          <h3>No requests in history</h3>
+          <p>Your API requests will appear here as you send them.</p>
+        </div>
+      ) : (
+        <div className="table-wrapper">
+          <table className="table">
+            <thead>
+              <tr>
+                <th style={{ minWidth: '100px' }}>Method</th>
+                <th style={{ flex: 1 }}>URL</th>
+                <th style={{ minWidth: '100px' }}>Status</th>
+                <th style={{ minWidth: '100px' }}>Time</th>
+                <th style={{ minWidth: '180px' }}>Date</th>
+                <th style={{ minWidth: '80px' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredHistory.map((item) => (
+                <tr key={item._id}>
+                  <td>
+                    <span className={`method-badge method-${item.method.toLowerCase()}`}>
+                      {item.method}
+                    </span>
+                  </td>
+                  <td style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '12px', wordBreak: 'break-word' }}>
+                    {item.url}
+                  </td>
+                  <td>
+                    {item.statusCode ? (
+                      <span className={`status-badge status-${Math.floor(item.statusCode / 100)}xx`}>
+                        {item.statusCode}
+                      </span>
+                    ) : (
+                      <span style={{ color: 'var(--danger)', fontSize: '12px' }}>Error</span>
+                    )}
+                  </td>
+                  <td style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '12px' }}>
+                    {item.responseTime || '-'}ms
+                  </td>
+                  <td style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                    {new Date(item.timestamp).toLocaleString()}
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        className="btn-icon"
+                        onClick={() => handleCopyUrl(item.url)}
+                        title="Copy URL"
+                        style={{ width: '28px', height: '28px' }}
+                      >
+                        <Copy size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <style>{`
+        .table-wrapper {
+          overflow-x: auto;
+          border-radius: var(--radius-lg);
+        }
+      `}</style>
+    </div>
+  );
+}
+
+export default HistoryPage;
