@@ -17,16 +17,24 @@ export function createAuthController(auth, getStatus) {
       const data = await auth.login(request.body);
       return response.json({ success: true, data });
     },
+    async forgotPassword(request, response) {
+      databaseReady();
+      return response.json({ success: true, data: await auth.forgotPassword(request.body) });
+    },
+    async resetPassword(request, response) {
+      databaseReady();
+      return response.json({ success: true, data: await auth.resetPassword(request.body) });
+    },
     firebaseStatus(_request, response) {
       return response.json({ success: true, data: { configured: firebaseConfigured() } });
     },
     async firebaseLogin(request, response) {
       databaseReady();
-      const data = await auth.firebaseLogin(request.body?.idToken);
+      const data = await auth.firebaseLogin(request.body?.idToken, request.body?.googleIdToken);
       return response.json({ success: true, data });
     },
     async linkFirebase(request, response) {
-      const user = await auth.linkFirebase(request.user.id, request.body?.idToken);
+      const user = await auth.linkFirebase(request.user.id, request.body?.idToken, request.body?.googleIdToken);
       return response.json({ success: true, data: { user } });
     },
     async unlinkFirebase(request, response) {

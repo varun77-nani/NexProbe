@@ -115,7 +115,8 @@ export default function AuthPage({ register = false }) {
           </button>
         </form>
 
-        <FirebaseAuth onToken={async (token) => { await authenticateFirebase(token); navigate(destination, { replace: true }); }} register={register} />
+        <FirebaseAuth googleOnly onToken={async (token) => { await authenticateFirebase(token); navigate(destination, { replace: true }); }} />
+        {!register && <div className="auth-switch"><Link to="/forgot-password">Forgot password?</Link></div>}
         <div className="auth-switch">
           {register ? 'Already have an account?' : 'New to NexProbe?'} <Link to={register ? '/signin' : '/signup'} state={location.state}>{register ? 'Sign in' : 'Create account'}</Link>
         </div>

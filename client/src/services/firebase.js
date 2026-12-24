@@ -1,11 +1,15 @@
 import { getApp, getApps, initializeApp } from '@firebase/app';
-import { browserSessionPersistence, createUserWithEmailAndPassword, getAuth, GoogleAuthProvider, sendEmailVerification, setPersistence, signInWithEmailAndPassword, signInWithPopup, signOut } from '@firebase/auth';
+import { browserSessionPersistence, createUserWithEmailAndPassword, getAuth, getRedirectResult, GoogleAuthProvider, sendEmailVerification, setPersistence, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut } from '@firebase/auth';
+
+let persistence;
+const actionKey = 'nexprobe.firebaseAction';
+let googleCredential;
 
 export function firebaseConfigured(env = import.meta.env || {}) {
   return Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_AUTH_DOMAIN && env.VITE_FIREBASE_PROJECT_ID);
 }
 
-async function firebaseAuth() {
+function firebaseAuth() {
   if (!firebaseConfigured()) throw new Error('Firebase is not configured. Add the Firebase web settings to the client environment.');
   const app = getApps().find((item) => item.name === 'nexprobe') || initializeApp({
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -13,20 +17,54 @@ async function firebaseAuth() {
     projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   }, 'nexprobe');
   const auth = getAuth(getApp(app.name));
-  await setPersistence(auth, browserSessionPersistence);
+  if (!persistence) persistence = setPersistence(auth, browserSessionPersistence);
   return auth;
 }
 
-export async function firebaseGoogleToken() {
-  const auth = await firebaseAuth();
+function googleProvider() {
   const provider = new GoogleAuthProvider();
+  provider.addScope('email');
+  provider.addScope('profile');
   provider.setCustomParameters({ prompt: 'select_account' });
-  const result = await signInWithPopup(auth, provider);
+  return provider;
+}
+
+export async function firebaseGoogleToken(action = 'login') {
+  const auth = firebaseAuth();
+  googleCredential = null;
+  try {
+    sessionStorage.setItem(actionKey, action);
+    const result = await signInWithPopup(auth, googleProvider());
+    googleCredential = GoogleAuthProvider.credentialFromResult(result)?.idToken || null;
+    sessionStorage.removeItem(actionKey);
+    return result.user.getIdToken(true);
+  } catch (error) {
+    if (error.code !== 'auth/popup-blocked' && error.code !== 'auth/cancelled-popup-request' && error.code !== 'auth/network-request-failed') {
+      sessionStorage.removeItem(actionKey);
+      throw error;
+    }
+    await signInWithRedirect(auth, googleProvider());
+    return null;
+  }
+}
+
+export async function firebaseGoogleRedirectToken(action = 'login') {
+  if (!firebaseConfigured() || sessionStorage.getItem(actionKey) !== action) return null;
+  const auth = firebaseAuth();
+  const result = await getRedirectResult(auth);
+  if (!result) return null;
+  googleCredential = GoogleAuthProvider.credentialFromResult(result)?.idToken || null;
+  sessionStorage.removeItem(actionKey);
   return result.user.getIdToken(true);
 }
 
+export function getGoogleCredential() {
+  return googleCredential;
+}
+
 export async function firebaseEmailToken(email, password, register = false) {
-  const auth = await firebaseAuth();
+  const auth = firebaseAuth();
+  await persistence;
   const result = register ? await createUserWithEmailAndPassword(auth, email, password) : await signInWithEmailAndPassword(auth, email, password);
   if (!result.user.emailVerified) {
     if (register) await sendEmailVerification(result.user);
@@ -37,7 +75,9 @@ export async function firebaseEmailToken(email, password, register = false) {
 
 export async function firebaseSignOut() {
   if (!firebaseConfigured()) return;
-  const auth = await firebaseAuth();
+  googleCredential = null;
+  const auth = firebaseAuth();
+  await persistence;
   await signOut(auth);
 }
 
@@ -51,6 +91,9 @@ export function firebaseErrorMessage(error) {
     'auth/too-many-requests': 'Too many Firebase attempts. Please try again later.',
     'auth/operation-not-allowed': 'Enable this provider in your Firebase Authentication settings.',
     'auth/unauthorized-domain': 'Add this website domain to Firebase Authentication authorized domains.',
+    'auth/network-request-failed': 'Firebase could not connect. Check your connection and try again.',
+    'auth/invalid-api-key': 'The Firebase web API key is invalid. Check the client configuration.',
+    'auth/configuration-not-found': 'Firebase Authentication is not enabled for this project.',
   };
   return messages[error.code] || error.message || 'Firebase authentication failed.';
 }

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createApiClient, getCurrentUser, getDashboard, getHealth, loginAccount, registerAccount, setAccessToken } from '../src/services/api.js';
+import { apiErrorMessage, createApiClient, firebaseLogin, getCurrentUser, getDashboard, getHealth, isFirebaseProxyFailure, loginAccount, registerAccount, setAccessToken } from '../src/services/api.js';
 import { validateAuth } from '../src/utils/authValidation.js';
 import { formatDay, formatTimestamp, initials, statusLabel, statusTone } from '../src/utils/dashboard.js';
-import { firebaseConfigured } from '../src/services/firebase.js';
+import { firebaseConfigured, firebaseErrorMessage } from '../src/services/firebase.js';
 
 test('the API client uses a same-origin default and a request timeout', () => {
   const client = createApiClient();
@@ -76,4 +76,20 @@ test('Firebase requires all public web configuration fields', () => {
   assert.equal(firebaseConfigured({}), false);
   assert.equal(firebaseConfigured({ VITE_FIREBASE_API_KEY: 'public', VITE_FIREBASE_AUTH_DOMAIN: 'example.firebaseapp.com' }), false);
   assert.equal(firebaseConfigured({ VITE_FIREBASE_API_KEY: 'public', VITE_FIREBASE_AUTH_DOMAIN: 'example.firebaseapp.com', VITE_FIREBASE_PROJECT_ID: 'project' }), true);
+  assert.match(firebaseErrorMessage({ code: 'auth/popup-blocked' }), /pop-ups/);
+  assert.match(firebaseErrorMessage({ code: 'auth/network-request-failed' }), /connection/);
+});
+
+test('Google sign-in sends the Firebase ID token and gives actionable API errors', async () => {
+  const client = createApiClient();
+  client.defaults.adapter = async (config) => {
+    assert.equal(config.url, '/auth/firebase');
+    assert.equal(config.timeout, 20000);
+    assert.deepEqual(JSON.parse(config.data), { idToken: 'test-token' });
+    return { data: { success: true, data: { user: { id: '1' } } }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  assert.equal((await firebaseLogin('test-token', client)).data.user.id, '1');
+  assert.match(apiErrorMessage({ request: {} }), /backend is running/);
+  assert.equal(isFirebaseProxyFailure({ request: {}, response: { status: 500, data: '' } }), true);
+  assert.equal(isFirebaseProxyFailure({ request: {}, response: { status: 503, data: { success: false } } }), false);
 });

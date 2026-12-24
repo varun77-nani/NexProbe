@@ -13,6 +13,7 @@ import WorkspacePage from './pages/WorkspacePage.jsx';
 import CollectionsPage from './pages/CollectionsPage.jsx';
 import HistoryPage from './pages/HistoryPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
+import PasswordPage from './pages/PasswordPage.jsx';
 
 function Landing() {
   const [health, setHealth] = useState({ status: 'loading' });
@@ -163,6 +164,8 @@ export default function App() {
         <Route path="/signup" element={<AuthPage key="signup" register />} />
         <Route path="/login" element={<AuthPage key="login" />} />
         <Route path="/register" element={<AuthPage key="register" register />} />
+        <Route path="/forgot-password" element={<PasswordPage />} />
+        <Route path="/reset-password" element={<PasswordPage reset />} />
 
         <Route
           path="/*"

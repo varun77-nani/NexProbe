@@ -5,7 +5,11 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, trim: true, lowercase: true, maxlength: 254 },
   password: { type: String, required: function () { return !this.firebaseUid; }, select: false },
   firebaseUid: { type: String, unique: true, sparse: true, select: false },
+  resetTokenHash: { type: String, select: false },
+  resetTokenExpires: { type: Date, select: false },
 }, { timestamps: { createdAt: true, updatedAt: false } });
+
+userSchema.index({ resetTokenHash: 1 }, { sparse: true });
 
 export function publicUser(user) {
   return { id: String(user._id || user.id), name: user.name, email: user.email, createdAt: user.createdAt, firebaseLinked: Boolean(user.firebaseUid) };

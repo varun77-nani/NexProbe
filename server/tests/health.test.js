@@ -51,5 +51,11 @@ test('CORS does not authorize an unconfigured origin', async () => {
   const response = await fetch(`${baseUrl}/api/health`, {
     headers: { Origin: 'http://untrusted.example' },
   });
+
   assert.equal(response.headers.get('access-control-allow-origin'), null);
+});
+
+test('development CORS allows the equivalent loopback frontend origin', async () => {
+  const response = await fetch(`${baseUrl}/api/health`, { headers: { Origin: 'http://127.0.0.1:5173' } });
+  assert.equal(response.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
 });

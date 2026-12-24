@@ -77,6 +77,7 @@ Both packages use ES modules.
 - `CLIENT_URL` - Frontend origin for CORS (default: `http://localhost:5173`)
 - `FIREBASE_PROJECT_ID` - Firebase project ID for server-side ID token verification
 - `GOOGLE_APPLICATION_CREDENTIALS` - Optional path to an Application Default Credentials file when required by your deployment
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` - SMTP settings for local password reset emails
 
 **Client (`client/.env`)**
 - `VITE_API_URL` - API base path (default: `/api` for same-origin proxy)
@@ -96,9 +97,28 @@ service-account secrets or private keys in `VITE_` variables.
 Open **Settings → Firebase authentication** to connect Google or an existing
 Firebase email/password account. An existing NexProbe account can connect only
 a Firebase account with the same verified email. Firebase-only users can sign in
-from the sign-in page; email/password users must verify their email before
+through the Firebase integration; email/password users must verify their email before
 NexProbe accepts the session. The backend verifies Firebase ID tokens and issues
-its own NexProbe JWT. Local email/password sign-in remains available.
+its own NexProbe JWT. Local email/password sign-in remains available. Normal
+Google sign-in verifies the token signature, audience and expiry without service
+account credentials. Optional revocation checks require Firebase Admin
+credentials and `FIREBASE_CHECK_REVOKED=true`; they are disabled by default.
+The sign-in and create-account pages also provide **Continue with Google**.
+Google-authenticated accounts can sign in to an existing NexProbe account with the
+same email; a different Firebase account already linked to that email is never
+overwritten. Google sign-in does not require a separate email verification step.
+
+The sign-in page also includes **Forgot password?** for local NexProbe accounts.
+Set the SMTP values above to send reset links; the application reports a clear
+error when email delivery is not configured. Links expire after 30 minutes and
+are single-use.
+
+For Gmail SMTP, use `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`,
+`SMTP_SECURE=false`, and set `SMTP_USER` to your Gmail address and
+`SMTP_PASSWORD` to a Gmail app password (requires 2-Step Verification).
+`SMTP_FROM` is optional when `SMTP_USER` is set. Do not use your normal Gmail
+password or commit these values to Git. Restart the backend after editing
+`server/.env`.
 
 ## API endpoints
 

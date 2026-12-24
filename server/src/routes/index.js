@@ -35,6 +35,8 @@ export function createApiRouter(getDatabaseStatus, auth, dashboard) {
   });
   router.post('/auth/register', authLimit, controller.register);
   router.post('/auth/login', authLimit, controller.login);
+  router.post('/auth/forgot-password', authLimit, controller.forgotPassword);
+  router.post('/auth/reset-password', authLimit, controller.resetPassword);
   router.get('/auth/firebase/status', controller.firebaseStatus);
   router.post('/auth/firebase', authLimit, controller.firebaseLogin);
   router.post('/auth/firebase/link', protectedRoute, controller.linkFirebase);

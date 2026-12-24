@@ -10,7 +10,17 @@ import { createDashboardService } from './services/dashboardService.js';
 export function createApp({ getStatus = getDatabaseStatus, clientUrl = config.clientUrl, auth = createAuthService(), dashboard = createDashboardService() } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(cors({ origin: (origin, callback) => callback(null, !origin || origin === clientUrl) }));
+  const origins = new Set([clientUrl]);
+  if (config.nodeEnv !== 'production') {
+    const local = new URL(clientUrl);
+    if (['localhost', '127.0.0.1', '[::1]'].includes(local.hostname)) {
+      for (const hostname of ['localhost', '127.0.0.1', '[::1]']) {
+        local.hostname = hostname;
+        origins.add(local.origin);
+      }
+    }
+  }
+  app.use(cors({ origin: (origin, callback) => callback(null, !origin || origins.has(origin)) }));
   app.use(express.json({ limit: '6mb' }));
   app.use('/api', createApiRouter(getStatus, auth, dashboard));
   app.use(notFound);

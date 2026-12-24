@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getGoogleCredential } from './firebase.js';
 
 export function createApiClient(baseURL = import.meta.env?.VITE_API_URL || '/api') {
   return axios.create({ baseURL, timeout: 10000 });
@@ -41,14 +42,47 @@ export async function firebaseStatus(client = api) {
   return response.data;
 }
 
+export async function forgotPassword(email, client = api) {
+  const response = await client.post('/auth/forgot-password', { email });
+  return response.data;
+}
+
+export async function resetPassword(token, password, client = api) {
+  const response = await client.post('/auth/reset-password', { token, password });
+  return response.data;
+}
+
 export async function firebaseLogin(idToken, client = api) {
-  const response = await client.post('/auth/firebase', { idToken });
+  const googleIdToken = client === api ? getGoogleCredential() : null;
+  const response = await postFirebase('/auth/firebase', { idToken, ...(googleIdToken && { googleIdToken }) }, client);
   return response.data;
 }
 
 export async function linkFirebase(idToken, client = api) {
-  const response = await client.post('/auth/firebase/link', { idToken });
+  const googleIdToken = client === api ? getGoogleCredential() : null;
+  const response = await postFirebase('/auth/firebase/link', { idToken, ...(googleIdToken && { googleIdToken }) }, client);
   return response.data;
+}
+
+async function postFirebase(path, data, client) {
+  const options = { timeout: 20000 };
+  try {
+    return await client.post(path, data, options);
+  } catch (error) {
+    const env = import.meta.env;
+    if (client !== api || !env?.DEV || env.VITE_API_URL && env.VITE_API_URL !== '/api' || !isFirebaseProxyFailure(error)) throw error;
+    const target = (env.VITE_API_PROXY_TARGET || 'http://localhost:5000').replace(/\/$/, '');
+    const fallback = createApiClient(target.endsWith('/api') ? target : `${target}/api`);
+    const token = client.defaults.headers.common.Authorization;
+    if (token) fallback.defaults.headers.common.Authorization = token;
+    return fallback.post(path, data, options);
+  }
+}
+
+export function isFirebaseProxyFailure(error) {
+  if (!error.request) return false;
+  if (!error.response) return true;
+  return error.response.status >= 500 && (!error.response.data || typeof error.response.data === 'string');
 }
 
 export async function unlinkFirebase(client = api) {
@@ -57,5 +91,5 @@ export async function unlinkFirebase(client = api) {
 }
 
 export function apiErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
-  return error.response?.data?.message || (error.request ? 'Cannot reach the API. Please try again.' : fallback);
+  return error.response?.data?.message || (error.request ? 'Cannot reach the NexProbe API. Check that the backend is running and try again.' : fallback);
 }

@@ -46,4 +46,13 @@ export const config = {
   jwtSecret: placeholder ? randomBytes(48).toString('hex') : suppliedSecret,
   jwtExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1h',
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || '',
+  firebaseCheckRevoked: process.env.FIREBASE_CHECK_REVOKED === 'true',
+  smtp: {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: process.env.SMTP_SECURE === 'true',
+    user: process.env.SMTP_USER || '',
+    password: process.env.SMTP_PASSWORD || '',
+    from: process.env.SMTP_FROM || '',
+  },
 };
