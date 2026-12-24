@@ -2,99 +2,142 @@
 
 **Explore. Test. Validate.**
 
-NexProbe is a MERN-stack API testing and management platform.
+NexProbe is a focused workspace for testing and managing APIs. Build precise HTTP requests, inspect responses, save collections, and track request history—all in a calm, dense interface designed for developers.
 
-## Workspace layout
+## Features
 
-- `client/` - React + Vite frontend package
-  - `src/components/` - reusable interface components
-  - `src/layouts/` - shared page layouts
-  - `src/pages/` - route-level screens
-  - `src/context/` - shared application state
-  - `src/hooks/` - reusable React logic
-  - `src/services/` - API client and request helpers
-  - `src/styles/` - shared styles and theme tokens
-  - `src/utils/` - frontend utilities
-  - `src/assets/` - bundled images and other static assets
-  - `tests/` - frontend tests
-- `server/` - Express + MongoDB backend package
-  - `src/config/` - environment and database configuration
-  - `src/controllers/` - HTTP request handlers
-  - `src/models/` - Mongoose models
-  - `src/routes/` - API route registration
-  - `src/middleware/` - authentication, validation and request handling
-  - `src/services/` - business logic and API request execution
-  - `src/utils/` - shared backend helpers
-  - `tests/` - backend tests
+- **Request builder**: Compose HTTP requests with full control over method, URL, headers, parameters, and body content. Support for JSON, raw text, form URL-encoded, and multipart uploads.
+- **Request execution**: Run requests through a secure backend that blocks private and reserved addresses, validates SSL, limits response size to 5 MB, and enforces a 30-second timeout.
+- **Response viewer**: Display responses with status, timing, and size; switch between pretty-printed JSON, raw text, and headers; search content and download raw responses.
+- **Collections and folders**: Organize requests by project or domain with a hierarchical tree view. Create, rename, delete, and manage request collections.
+- **Request history**: Every request is logged with method, URL, status, and time. Search, filter, and reopen past requests in a new tab. Clear history when needed.
+- **Dashboard**: View statistics at a glance—total requests, successful, and failed. See recent request history and access saved collections.
+- **Authentication**: Sign up, sign in, and profile management. Protected routes require bearer tokens stored in session storage.
+- **Tab-based workspace**: Open multiple requests in tabs with unsaved-changes indicators. Close and rearrange tabs as needed.
 
-Both packages use ES modules. The root package provides scripts that delegate
-to the individual packages. Empty directories are tracked with `.gitkeep`
-files; they do not contain application code.
+## Project structure
 
-## Phase 2: local setup
+- `client/` - React + Vite frontend
+  - `src/components/` - Reusable UI components (request editor, response viewer, collections tree, etc.)
+  - `src/pages/` - Route-level screens (dashboard, workspace, collections, history, auth)
+  - `src/context/` - Application state (auth context)
+  - `src/services/` - API client and request execution helpers
+  - `src/styles/` - Shared design tokens and CSS
+  - `src/hooks/` - Reusable React logic
+  - `src/utils/` - Frontend utilities
+  - `tests/` - Frontend tests
+- `server/` - Express + MongoDB backend
+  - `src/models/` - Mongoose schemas (User, Collection, SavedRequest, RequestHistory)
+  - `src/controllers/` - Request handlers for auth, dashboard, requests, collections, and execution
+  - `src/routes/` - API route definitions
+  - `src/middleware/` - Authentication, CORS, and request validation
+  - `src/services/` - Business logic and secure HTTP request execution
+  - `src/utils/` - Backend helpers
+  - `tests/` - Backend tests
 
-Use Node.js 20.19+ or 22.12+ and a running MongoDB instance. The MongoDB URI
-defaults to `mongodb://127.0.0.1:27017/nexprobe`; set `MONGODB_URI` to a
-different local or Atlas instance when needed. Pool settings use Mongoose driver
-defaults, as no production traffic or concurrency requirements are known yet.
-The frontend uses Rollup's supported WebAssembly build so Windows environments
-that block native `.node` binaries can still build and run Vite.
+Both packages use ES modules.
 
-1. From the project root, run `npm run install:all`.
-2. Copy `server/.env.example` to `server/.env` and `client/.env.example` to
-   `client/.env` if you need to override defaults. Keep real environment files
-   out of version control.
-3. Start MongoDB. For example, if MongoDB is installed locally, run `mongod`
-   in a separate terminal using your normal local configuration.
-4. In separate terminals at the project root, run `npm run dev:server` and
-   `npm run dev:client`.
-5. Open `http://localhost:5173`. The starter screen checks the backend and
-   database via Axios. The API health endpoint is
-   `http://localhost:5000/api/health`.
+## Setup
 
-`VITE_API_URL=/api` uses the Vite development proxy. For a separately hosted
-backend, set it to a full URL ending in `/api`; set `CLIENT_URL` on the server
-to the exact frontend origin for CORS. If you change the backend port, set
-`VITE_API_PROXY_TARGET` in the client environment to match. The production
-frontend build is available with `npm run build`; it requires an API at the
-configured `VITE_API_URL` (or a same-origin `/api` reverse proxy).
+**Prerequisites**: Node.js 20.19+ or 22.12+, and a running MongoDB instance.
 
-Run `npm test` at the root for the backend health/route tests and frontend API
-client tests. They do not require a running database. For a live connection
-check, start MongoDB and the backend; `GET /api/health` returns HTTP 200 with
-`{"success":true,"data":{"status":"ok","database":"connected"}}`. If MongoDB is
-unavailable it returns HTTP 503 with `database: "disconnected"` or
-`"connecting"`; the server retries the initial connection every 10 seconds.
+1. Clone the repository and from the project root, run:
+   ```bash
+   npm run install:all
+   ```
 
-The branded starter screen is not the final landing page. The dashboard and
-API testing features remain for their later phases.
+2. Set environment variables:
+   - Copy `server/.env.example` to `server/.env`
+   - Copy `client/.env.example` to `client/.env`
+   - In `server/.env`, set `JWT_ACCESS_SECRET` to a unique random value of at least 32 characters for production
+   - Adjust `MONGODB_URI` if using a remote MongoDB or non-standard local path
+   - If running the backend on a different host or port, update `VITE_API_PROXY_TARGET` in `client/.env`
 
-## Phase 3: authentication
+3. Start MongoDB (if running locally):
+   ```bash
+   mongod
+   ```
 
-Run `npm run install:all` again to install `bcryptjs` (a pure JavaScript bcrypt
-implementation) and `jsonwebtoken` in the backend. For a stable JWT secret
-across server restarts, set `JWT_ACCESS_SECRET` in `server/.env` to a unique
-random value of at least 32 characters; `JWT_ACCESS_EXPIRES_IN` defaults to
-`1h`. Production requires a configured secret; without a configured secret in
-development a random value is generated for the running process.
+4. Start the backend and frontend in separate terminals:
+   ```bash
+   npm run dev:server
+   npm run dev:client
+   ```
 
-Open `http://localhost:5173`, choose **Create account** or **Sign in**, or
-visit `/signup` and `/signin`. `/dashboard` is protected and currently shows
-only a signed-in placeholder; the full dashboard is Phase 4. The browser keeps
-the token in session storage and clears it on sign-out. Expired tokens are
-rejected; signing in again creates a new token. MongoDB must be running for
-registration, sign-in, profile access and updates.
+5. Open `http://localhost:5173` in your browser.
 
-API endpoints:
+## Environment variables
 
-- `POST /api/auth/register`: `{ "name": "...", "email": "...", "password": "..." }`
-- `POST /api/auth/login`: `{ "email": "...", "password": "..." }`
-- `GET /api/auth/me`: returns the authenticated user
-- `GET /api/users/me`: returns the authenticated user
-- `PATCH /api/users/me`: updates `{ "name": "..." }`
+**Server (`server/.env`)**
+- `NODE_ENV` - Environment: `development` (default), `production`
+- `PORT` - Server port (default: `5000`)
+- `MONGODB_URI` - MongoDB connection string (default: `mongodb://127.0.0.1:27017/nexprobe`)
+- `JWT_ACCESS_SECRET` - Secret key for signing JWT tokens (required in production; min 32 chars)
+- `JWT_ACCESS_EXPIRES_IN` - Token lifetime (default: `1h`)
+- `CLIENT_URL` - Frontend origin for CORS (default: `http://localhost:5173`)
 
-Protected endpoints require `Authorization: Bearer <token>`. Run `npm test`
-and `npm run build` from the project root. Authentication tests use a temporary
-in-memory user store and real bcrypt and JWT; live database integration requires
-a running MongoDB instance.
+**Client (`client/.env`)**
+- `VITE_API_URL` - API base path (default: `/api` for same-origin proxy)
+- `VITE_API_PROXY_TARGET` - Proxy destination in development (default: `http://localhost:5000`)
+
+## API endpoints
+
+**Health**
+- `GET /api/health` - Check API and database status
+
+**Authentication**
+- `POST /api/auth/register` - Create account: `{ "name": "...", "email": "...", "password": "..." }`
+- `POST /api/auth/login` - Sign in: `{ "email": "...", "password": "..." }`
+- `GET /api/auth/me` - Get authenticated user (protected)
+- `PATCH /api/users/me` - Update profile: `{ "name": "..." }` (protected)
+
+**Dashboard**
+- `GET /api/dashboard` - Get stats and recent activity (protected)
+
+**Requests**
+- `POST /api/requests/execute` - Run a request (protected)
+- `POST /api/requests` - Save a request (protected)
+- `GET /api/requests` - List saved requests (protected)
+- `GET /api/requests/:id` - Get a saved request (protected)
+- `PATCH /api/requests/:id` - Update a saved request (protected)
+- `DELETE /api/requests/:id` - Delete a saved request (protected)
+- `GET /api/history` - Get request history (protected)
+- `DELETE /api/history` - Clear request history (protected)
+
+**Collections**
+- `POST /api/collections` - Create a collection (protected)
+- `GET /api/collections` - List collections (protected)
+- `GET /api/collections/:id` - Get a collection (protected)
+- `PATCH /api/collections/:id` - Update a collection (protected)
+- `DELETE /api/collections/:id` - Delete a collection (protected)
+
+## Testing
+
+Run tests from the project root:
+```bash
+npm test
+```
+
+Backend tests cover authentication, database models, routes, and request execution security without requiring a running database. Frontend tests cover the API client and auth validation. For end-to-end testing with a live database, start MongoDB and the backend before running tests.
+
+## Building for production
+
+```bash
+npm run build
+```
+
+This generates a production build in `client/dist`. Serve it with an API reverse proxy to `/api` pointing to the backend, or set `VITE_API_URL` to a full backend URL.
+
+## Security and limitations
+
+- Request execution runs through the backend to prevent leaking API keys and credentials.
+- Private and reserved IP addresses (loopback, link-local, cloud metadata) are blocked.
+- Requests are limited to 30 seconds and 5 MB response size.
+- Authentication headers and cookies are never stored in history.
+- Tokens expire per `JWT_ACCESS_EXPIRES_IN` and are stored in session storage.
+- NexProbe cannot test APIs running on `localhost` or private networks because all requests flow through the backend.
+
+## Design
+
+NexProbe draws interaction patterns from Postman, Hoppscotch, Bruno, and Insomnia. The interface is calm and roomy outside the request builder, with a dense workspace when editing requests. It uses a minimal color palette, 4px spacing grid, 6px control radius, 10px panel radius, and 150ms transitions.
 
