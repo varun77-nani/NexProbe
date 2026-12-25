@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apiErrorMessage, createApiClient, firebaseLogin, getCurrentUser, getDashboard, getHealth, isFirebaseProxyFailure, loginAccount, registerAccount, setAccessToken } from '../src/services/api.js';
+import { apiErrorMessage, createApiClient, disableTwoFactor, enableTwoFactor, firebaseLogin, getCurrentUser, getDashboard, getHealth, isFirebaseProxyFailure, loginAccount, registerAccount, setAccessToken, setupTwoFactor, verifyTwoFactor } from '../src/services/api.js';
 import { validateAuth } from '../src/utils/authValidation.js';
 import { formatDay, formatTimestamp, initials, statusLabel, statusTone } from '../src/utils/dashboard.js';
 import { firebaseConfigured, firebaseErrorMessage } from '../src/services/firebase.js';
@@ -92,4 +92,25 @@ test('Google sign-in sends the Firebase ID token and gives actionable API errors
   assert.match(apiErrorMessage({ request: {} }), /backend is running/);
   assert.equal(isFirebaseProxyFailure({ request: {}, response: { status: 500, data: '' } }), true);
   assert.equal(isFirebaseProxyFailure({ request: {}, response: { status: 503, data: { success: false } } }), false);
+});
+
+test('two-factor endpoints send only setup passwords, verification codes and challenges', async () => {
+  const client = createApiClient();
+  const calls = [];
+  client.defaults.adapter = async (config) => {
+    calls.push([config.url, JSON.parse(config.data), config.headers.Authorization]);
+    return { data: { success: true, data: {} }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  setAccessToken('access', client);
+  await setupTwoFactor('current', client);
+  await enableTwoFactor('123456', client);
+  await disableTwoFactor('654321', client);
+  setAccessToken(null, client);
+  await verifyTwoFactor('challenge', '123456', client);
+  assert.deepEqual(calls, [
+    ['/auth/two-factor/setup', { password: 'current' }, 'Bearer access'],
+    ['/auth/two-factor/enable', { code: '123456' }, 'Bearer access'],
+    ['/auth/two-factor/disable', { code: '654321' }, 'Bearer access'],
+    ['/auth/two-factor/verify', { challenge: 'challenge', code: '123456' }, undefined],
+  ]);
 });

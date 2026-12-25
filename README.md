@@ -12,7 +12,7 @@ NexProbe is a focused workspace for testing and managing APIs. Build precise HTT
 - **Collections and folders**: Organize requests by project or domain with a hierarchical tree view. Create, rename, delete, and manage request collections.
 - **Request history**: Every request is logged with method, URL, status, and time. Search, filter, and reopen past requests in a new tab. Clear history when needed.
 - **Dashboard**: View statistics at a glance—total requests, successful, and failed. See recent request history and access saved collections.
-- **Authentication**: Sign up, sign in, and profile management. Protected routes require bearer tokens stored in session storage.
+- **Authentication**: Sign up, sign in, profile management, and optional authenticator-app two-factor authentication. Protected routes require bearer tokens stored in session storage.
 - **Tab-based workspace**: Open multiple requests in tabs with unsaved-changes indicators. Close and rearrange tabs as needed.
 
 ## Project structure
@@ -94,12 +94,11 @@ Settings → Authorized domains. Set the public web values above in `client/.env
 and the project ID in `server/.env`, then restart both applications. Do not put
 service-account secrets or private keys in `VITE_` variables.
 
-Open **Settings → Firebase authentication** to connect Google or an existing
-Firebase email/password account. An existing NexProbe account can connect only
-a Firebase account with the same verified email. Firebase-only users can sign in
-through the Firebase integration; email/password users must verify their email before
-NexProbe accepts the session. The backend verifies Firebase ID tokens and issues
-its own NexProbe JWT. Local email/password sign-in remains available. Normal
+Google sign-in is available on the sign-in and create-account pages. An existing
+NexProbe account can connect only a Firebase account with the same verified email.
+Firebase-only users can sign in through the integration; email/password users must
+verify their email before NexProbe accepts the session. The backend verifies Firebase
+ID tokens and issues its own NexProbe JWT. Local email/password sign-in remains available. Normal
 Google sign-in verifies the token signature, audience and expiry without service
 account credentials. Optional revocation checks require Firebase Admin
 credentials and `FIREBASE_CHECK_REVOKED=true`; they are disabled by default.
@@ -107,6 +106,21 @@ The sign-in and create-account pages also provide **Continue with Google**.
 Google-authenticated accounts can sign in to an existing NexProbe account with the
 same email; a different Firebase account already linked to that email is never
 overwritten. Google sign-in does not require a separate email verification step.
+
+## Two-factor authentication
+
+Open **Settings → Security** to set up the optional authenticator. Enter your
+current NexProbe password, scan the QR code with Google Authenticator or another
+TOTP authenticator app (or enter the setup key manually), and confirm a 6-digit
+code. Save the recovery codes displayed once after setup; each can be used once
+if you lose access to the app. If you signed in with Google and have no NexProbe
+password, use **Forgot password?** to set one before setup.
+
+After enabling it, password and Google sign-in both require a 6-digit
+authenticator code or a recovery code before an access token is issued. The
+verification expires after five minutes. Disable it in Settings by confirming
+an authenticator or unused recovery code. This feature does not require Firebase
+configuration or a separate email service.
 
 The sign-in page also includes **Forgot password?** for local NexProbe accounts.
 Set the SMTP values above to send reset links; the application reports a clear
@@ -128,6 +142,10 @@ password or commit these values to Git. Restart the backend after editing
 **Authentication**
 - `POST /api/auth/register` - Create account: `{ "name": "...", "email": "...", "password": "..." }`
 - `POST /api/auth/login` - Sign in: `{ "email": "...", "password": "..." }`
+- `POST /api/auth/two-factor/setup` - Start authenticator setup: `{ "password": "..." }` (protected)
+- `POST /api/auth/two-factor/enable` - Confirm setup: `{ "code": "123456" }` (protected)
+- `POST /api/auth/two-factor/disable` - Disable authenticator: `{ "code": "123456" }` (protected)
+- `POST /api/auth/two-factor/verify` - Complete sign-in: `{ "challenge": "...", "code": "123456" }`
 - `GET /api/auth/me` - Get authenticated user (protected)
 - `PATCH /api/users/me` - Update profile: `{ "name": "..." }` (protected)
 

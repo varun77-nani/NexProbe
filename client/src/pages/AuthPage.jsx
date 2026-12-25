@@ -8,13 +8,15 @@ import { apiErrorMessage } from '../services/api.js';
 import { validateAuth } from '../utils/authValidation.js';
 
 export default function AuthPage({ register = false }) {
-  const { user, loading, authenticate, authenticateFirebase } = useAuth();
+  const { user, loading, authenticate, authenticateFirebase, authenticateTwoFactor } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [values, setValues] = useState({ name: '', email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [challenge, setChallenge] = useState('');
+  const [code, setCode] = useState('');
   const destination = location.state?.from ? `${location.state.from.pathname}${location.state.from.search || ''}` : '/dashboard';
 
   if (loading) return <div className="auth-layout"><p className="auth-loading" role="status">Checking your session...</p></div>;
@@ -35,8 +37,9 @@ export default function AuthPage({ register = false }) {
     setSubmitting(true);
     setMessage('');
     try {
-      await authenticate(values, register);
-      navigate(destination, { replace: true });
+      const result = await authenticate(values, register);
+      if (result.challenge) setChallenge(result.challenge);
+      else navigate(destination, { replace: true });
     } catch (error) {
       setErrors(error.response?.data?.errors || {});
       setMessage(apiErrorMessage(error));
@@ -45,18 +48,36 @@ export default function AuthPage({ register = false }) {
     }
   }
 
+  async function verify(event) {
+    event.preventDefault();
+    setSubmitting(true);
+    setMessage('');
+    try {
+      await authenticateTwoFactor(challenge, code);
+      navigate(destination, { replace: true });
+    } catch (error) {
+      setMessage(apiErrorMessage(error));
+      if (error.response?.status === 401) { setChallenge(''); setCode(''); }
+    } finally { setSubmitting(false); }
+  }
+
   return (
     <div className="auth-layout">
       <div className="auth-card">
         <div className="auth-brand">
           <Brand />
         </div>
-        <h1>{register ? 'Create account' : 'Sign in'}</h1>
+        <h1>{challenge ? 'Two-factor authentication' : register ? 'Create account' : 'Sign in'}</h1>
         <p className="description">
-          {register ? 'Start organizing and testing your APIs.' : 'Sign in to continue to NexProbe.'}
+          {challenge ? 'Enter the 6-digit code from your authenticator app, or use a recovery code.' : register ? 'Start organizing and testing your APIs.' : 'Sign in to continue to NexProbe.'}
         </p>
 
-        <form onSubmit={submit} noValidate>
+        {challenge ? <form onSubmit={verify}>
+          <div className="form-field"><label htmlFor="auth-code">Authenticator or recovery code</label><input id="auth-code" autoComplete="one-time-code" value={code} onChange={(event) => { setCode(event.target.value); setMessage(''); }} required /></div>
+          {message && <p className="form-error" role="alert">{message}</p>}
+          <button className="btn primary auth-submit" disabled={submitting}>{submitting ? 'Please wait...' : 'Verify and sign in'}<ArrowRight className="icon" /></button>
+          <div className="auth-switch"><button type="button" className="btn" onClick={() => { setChallenge(''); setCode(''); setMessage(''); }}>Back to sign in</button></div>
+        </form> : <><form onSubmit={submit} noValidate>
           {register && (
             <div className="form-field">
               <label htmlFor="auth-name">Full name</label>
@@ -115,11 +136,11 @@ export default function AuthPage({ register = false }) {
           </button>
         </form>
 
-        <FirebaseAuth googleOnly onToken={async (token) => { await authenticateFirebase(token); navigate(destination, { replace: true }); }} />
+        <FirebaseAuth googleOnly onToken={async (token) => { const result = await authenticateFirebase(token); if (result.challenge) setChallenge(result.challenge); else navigate(destination, { replace: true }); }} />
         {!register && <div className="auth-switch"><Link to="/forgot-password">Forgot password?</Link></div>}
         <div className="auth-switch">
           {register ? 'Already have an account?' : 'New to NexProbe?'} <Link to={register ? '/signin' : '/signup'} state={location.state}>{register ? 'Sign in' : 'Create account'}</Link>
-        </div>
+        </div></>}
       </div>
     </div>
   );

@@ -7,12 +7,17 @@ const userSchema = new mongoose.Schema({
   firebaseUid: { type: String, unique: true, sparse: true, select: false },
   resetTokenHash: { type: String, select: false },
   resetTokenExpires: { type: Date, select: false },
+  twoFactorSecret: { type: String, select: false },
+  twoFactorPendingSecret: { type: String, select: false },
+  twoFactorPendingExpires: { type: Date, select: false },
+  twoFactorRecoveryCodes: { type: [String], select: false },
+  twoFactorLastStep: { type: Number, select: false },
 }, { timestamps: { createdAt: true, updatedAt: false } });
 
 userSchema.index({ resetTokenHash: 1 }, { sparse: true });
 
 export function publicUser(user) {
-  return { id: String(user._id || user.id), name: user.name, email: user.email, createdAt: user.createdAt, firebaseLinked: Boolean(user.firebaseUid) };
+  return { id: String(user._id || user.id), name: user.name, email: user.email, createdAt: user.createdAt, firebaseLinked: Boolean(user.firebaseUid), hasPassword: Boolean(user.password), twoFactorEnabled: Boolean(user.twoFactorSecret) };
 }
 
 export const User = mongoose.model('User', userSchema);

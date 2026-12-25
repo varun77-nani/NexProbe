@@ -27,6 +27,26 @@ export async function loginAccount(data, client = api) {
   return response.data;
 }
 
+export async function setupTwoFactor(password, client = api) {
+  const response = await client.post('/auth/two-factor/setup', { password });
+  return response.data;
+}
+
+export async function enableTwoFactor(code, client = api) {
+  const response = await client.post('/auth/two-factor/enable', { code });
+  return response.data;
+}
+
+export async function disableTwoFactor(code, client = api) {
+  const response = await client.post('/auth/two-factor/disable', { code });
+  return response.data;
+}
+
+export async function verifyTwoFactor(challenge, code, client = api) {
+  const response = await client.post('/auth/two-factor/verify', { challenge, code });
+  return response.data;
+}
+
 export async function getCurrentUser(token, client = api) {
   const response = await client.get('/auth/me', token ? { headers: { Authorization: `Bearer ${token}` } } : {});
   return response.data;

@@ -1,10 +1,13 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { randomBytes, createHash } from 'node:crypto';
 import { config } from '../config/env.js';
 import { User, publicUser } from '../models/User.js';
+import { TwoFactorChallenge } from '../models/TwoFactorChallenge.js';
 import { HttpError } from '../utils/httpError.js';
 import { firebaseConfigured, verifyFirebaseToken, verifyGoogleCredential } from './firebaseService.js';
 import { createPasswordReset, resetTokenHash } from './passwordReset.js';
+import { createRecoveryCodes, createTwoFactor, createTwoFactorSecret, matchingTwoFactorStep, normalizeRecoveryCode, recoveryCodeHash, twoFactorUri } from './twoFactor.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -45,29 +48,70 @@ export function validateProfile(body) {
 }
 
 export const userStore = {
-  findByEmail: (email) => User.findOne({ email }).select('+password +firebaseUid').exec(),
-  findById: (id) => User.findById(id).select('+firebaseUid').exec(),
-  findByFirebaseUid: (uid) => User.findOne({ firebaseUid: uid }).select('+firebaseUid').exec(),
+  findByEmail: (email) => User.findOne({ email }).select('+password +firebaseUid +twoFactorSecret').exec(),
+  findById: (id) => User.findById(id).select('+password +firebaseUid +twoFactorSecret').exec(),
+  findByFirebaseUid: (uid) => User.findOne({ firebaseUid: uid }).select('+password +firebaseUid +twoFactorSecret').exec(),
   findByIdWithPassword: (id) => User.findById(id).select('+password +firebaseUid').exec(),
+  findByIdWithTwoFactor: (id) => User.findById(id).select('+password +firebaseUid +twoFactorSecret +twoFactorPendingSecret +twoFactorPendingExpires +twoFactorRecoveryCodes +twoFactorLastStep').exec(),
   create: (data) => User.create(data),
-  updateName: (id, name) => User.findByIdAndUpdate(id, { name }, { new: true, runValidators: true }).select('+firebaseUid').exec(),
-  linkFirebase: (id, uid) => User.findOneAndUpdate({ _id: id, $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }, { firebaseUid: uid }] }, { firebaseUid: uid }, { new: true, runValidators: true }).select('+firebaseUid').exec(),
-  unlinkFirebase: (id) => User.findByIdAndUpdate(id, { $unset: { firebaseUid: 1 } }, { new: true, runValidators: true }).exec(),
+  updateName: (id, name) => User.findByIdAndUpdate(id, { name }, { new: true, runValidators: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
+  linkFirebase: (id, uid) => User.findOneAndUpdate({ _id: id, $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }, { firebaseUid: uid }] }, { firebaseUid: uid }, { new: true, runValidators: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
+  unlinkFirebase: (id) => User.findByIdAndUpdate(id, { $unset: { firebaseUid: 1 } }, { new: true, runValidators: true }).select('+password +twoFactorSecret').exec(),
   setResetToken: (id, hash, expires) => User.findByIdAndUpdate(id, { resetTokenHash: hash, resetTokenExpires: expires }).exec(),
   resetPassword: (hash, password) => User.findOneAndUpdate({ resetTokenHash: hash, resetTokenExpires: { $gt: new Date() } }, { $set: { password }, $unset: { resetTokenHash: 1, resetTokenExpires: 1 } }, { new: true }).exec(),
+  setTwoFactorPending: (id, secret, expires) => User.findOneAndUpdate({ _id: id, twoFactorSecret: { $exists: false } }, { $set: { twoFactorPendingSecret: secret, twoFactorPendingExpires: expires } }, { new: true }).exec(),
+  enableTwoFactor: (id, pending, secret, codes) => User.findOneAndUpdate({ _id: id, twoFactorSecret: { $exists: false }, twoFactorPendingSecret: pending, twoFactorPendingExpires: { $gt: new Date() } }, { $set: { twoFactorSecret: secret, twoFactorRecoveryCodes: codes }, $unset: { twoFactorPendingSecret: 1, twoFactorPendingExpires: 1, twoFactorLastStep: 1 } }, { new: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
+  disableTwoFactor: (id, secret) => User.findOneAndUpdate({ _id: id, twoFactorSecret: secret }, { $unset: { twoFactorSecret: 1, twoFactorPendingSecret: 1, twoFactorPendingExpires: 1, twoFactorRecoveryCodes: 1, twoFactorLastStep: 1 } }, { new: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
+  claimTwoFactorStep: (id, secret, step) => User.findOneAndUpdate({ _id: id, twoFactorSecret: secret, $or: [{ twoFactorLastStep: { $exists: false } }, { twoFactorLastStep: { $lt: step } }] }, { $set: { twoFactorLastStep: step } }, { new: true }).exec(),
+  consumeRecoveryCode: (id, secret, hash) => User.findOneAndUpdate({ _id: id, twoFactorSecret: secret, twoFactorRecoveryCodes: hash }, { $pull: { twoFactorRecoveryCodes: hash } }, { new: true }).exec(),
+};
+
+const challengeStore = {
+  create: (hash, expires) => TwoFactorChallenge.create({ hash, expires }),
+  exists: (hash) => TwoFactorChallenge.exists({ hash, expires: { $gt: new Date() } }).exec(),
+  consume: (hash) => TwoFactorChallenge.findOneAndDelete({ hash, expires: { $gt: new Date() } }).exec(),
 };
 
 export function createAuthService({
-  users = userStore, secret = config.jwtSecret, expiresIn = config.jwtExpiresIn, firebaseVerify = verifyFirebaseToken, googleVerify = verifyGoogleCredential, passwordReset = createPasswordReset(),
+  users = userStore, secret = config.jwtSecret, expiresIn = config.jwtExpiresIn, firebaseVerify = verifyFirebaseToken, googleVerify = verifyGoogleCredential, passwordReset = createPasswordReset(), challenges = challengeStore, now = Date.now,
 } = {}) {
   const dummyHash = bcrypt.hashSync('nexprobe-dummy-password', 10);
+  const twoFactor = createTwoFactor(secret);
 
   function tokenFor(user) {
-    return jwt.sign({}, secret, { subject: String(user._id || user.id), expiresIn, algorithm: 'HS256' });
+    return jwt.sign({ purpose: 'access' }, secret, { subject: String(user._id || user.id), expiresIn, algorithm: 'HS256' });
   }
 
   function session(user) {
     return { user: publicUser(user), token: tokenFor(user) };
+  }
+
+  function userId(user) { return String(user._id || user.id); }
+
+  async function signedIn(user) {
+    const id = userId(user);
+    if (!user.twoFactorSecret) return session(user);
+    const nonce = randomBytes(32).toString('hex');
+    const hash = createHash('sha256').update(nonce).digest('hex');
+    await challenges.create(hash, new Date(now() + 5 * 60 * 1000));
+    return { challenge: jwt.sign({ purpose: 'two-factor', jti: nonce }, secret, { subject: id, expiresIn: '5m', algorithm: 'HS256' }) };
+  }
+
+  async function securityUser(id) {
+    const user = await users.findByIdWithTwoFactor(id);
+    if (!user) throw new HttpError(401, 'Your session is no longer valid. Please sign in again.');
+    return user;
+  }
+
+  async function verifySecurityCode(user, code, claim = true) {
+    const step = matchingTwoFactorStep(twoFactor.decrypt(user.twoFactorSecret), code, now());
+    if (step !== null) {
+      if (!claim || await users.claimTwoFactorStep(userId(user), user.twoFactorSecret, step)) return true;
+      return false;
+    }
+    const recovery = normalizeRecoveryCode(code);
+    if (!/^[A-F0-9]{10}$/.test(recovery)) return false;
+    return Boolean(await users.consumeRecoveryCode(userId(user), user.twoFactorSecret, recoveryCodeHash(recovery)));
   }
 
   async function firebaseIdentity(token, allowLinked = false, googleToken) {
@@ -94,7 +138,7 @@ export function createAuthService({
       const password = await bcrypt.hash(data.password, 12);
       try {
         const user = await users.create({ name: data.name, email: data.email, password });
-        return session(user);
+        return signedIn(user);
       } catch (error) {
         if (error.code === 11000) throw new HttpError(409, 'An account with this email already exists.');
         throw error;
@@ -105,6 +149,50 @@ export function createAuthService({
       const user = await users.findByEmail(data.email);
       const matches = await bcrypt.compare(data.password, user?.password || dummyHash);
       if (!user || !matches) throw new HttpError(401, 'Invalid email or password.');
+      return signedIn(user);
+    },
+    async setupTwoFactor(id, password) {
+      const user = await securityUser(id);
+      if (user.twoFactorSecret) throw new HttpError(409, 'Two-factor authentication is already enabled.');
+      if (!user.password) throw new HttpError(409, 'Set a NexProbe password using Forgot password before enabling two-factor authentication.');
+      if (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72 || !await bcrypt.compare(password, user.password)) throw new HttpError(422, 'Enter your current password.', { password: 'Enter your current password.' });
+      const value = createTwoFactorSecret();
+      const pending = twoFactor.encrypt(value);
+      const saved = await users.setTwoFactorPending(id, pending, new Date(now() + 10 * 60 * 1000));
+      if (!saved) throw new HttpError(409, 'Two-factor authentication is already enabled.');
+      return { secret: value, otpauthUrl: twoFactorUri(value, user.email) };
+    },
+    async enableTwoFactor(id, code) {
+      const user = await securityUser(id);
+      if (user.twoFactorSecret) throw new HttpError(409, 'Two-factor authentication is already enabled.');
+      if (!user.twoFactorPendingSecret || new Date(user.twoFactorPendingExpires).getTime() <= now()) throw new HttpError(400, 'Start two-factor setup again; your previous setup has expired.');
+      const step = matchingTwoFactorStep(twoFactor.decrypt(user.twoFactorPendingSecret), code, now());
+      if (step === null) throw new HttpError(422, 'Enter a valid 6-digit authenticator code.', { code: 'Enter a valid 6-digit authenticator code.' });
+      const recoveryCodes = createRecoveryCodes();
+      const saved = await users.enableTwoFactor(id, user.twoFactorPendingSecret, user.twoFactorPendingSecret, recoveryCodes.map(recoveryCodeHash));
+      if (!saved) throw new HttpError(409, 'Two-factor setup changed. Start setup again.');
+      return { user: publicUser(saved), recoveryCodes };
+    },
+    async disableTwoFactor(id, code) {
+      const user = await securityUser(id);
+      if (!user.twoFactorSecret) throw new HttpError(400, 'Two-factor authentication is not enabled.');
+      if (!await verifySecurityCode(user, code, false)) throw new HttpError(422, 'Enter a valid authenticator or recovery code.', { code: 'Enter a valid authenticator or recovery code.' });
+      const saved = await users.disableTwoFactor(id, user.twoFactorSecret);
+      if (!saved) throw new HttpError(409, 'Two-factor authentication changed. Refresh and try again.');
+      return publicUser(saved);
+    },
+    async verifyTwoFactor(challenge, code) {
+      let payload;
+      try {
+        payload = jwt.verify(challenge, secret, { algorithms: ['HS256'] });
+        if (typeof payload !== 'object' || payload.purpose !== 'two-factor' || typeof payload.sub !== 'string' || !/^[a-f\d]{24}$/i.test(payload.sub) || typeof payload.jti !== 'string') throw new Error();
+      } catch { throw new HttpError(401, 'This verification expired or is invalid. Sign in again.'); }
+      const user = await securityUser(payload.sub);
+      if (!user.twoFactorSecret) throw new HttpError(401, 'This verification is no longer valid. Sign in again.');
+      const hash = createHash('sha256').update(payload.jti).digest('hex');
+      if (!await challenges.exists(hash)) throw new HttpError(401, 'This verification expired or was already used. Sign in again.');
+      if (!await verifySecurityCode(user, code)) throw new HttpError(422, 'Enter a valid authenticator or recovery code.', { code: 'Enter a valid authenticator or recovery code.' });
+      if (!await challenges.consume(hash)) throw new HttpError(401, 'This verification expired or was already used. Sign in again.');
       return session(user);
     },
     async forgotPassword(body) {
@@ -134,7 +222,7 @@ export function createAuthService({
       if (!user) {
         const existing = await users.findByEmail(identity.email);
         if (existing) {
-          if (identity.provider !== 'google.com') throw new HttpError(409, 'An account already exists with this email. Sign in with your NexProbe password, then connect Firebase in Settings.');
+          if (identity.provider !== 'google.com') throw new HttpError(409, 'An account already exists with this email. Sign in with your NexProbe password to use this account.');
           if (existing.firebaseUid && existing.firebaseUid !== identity.uid) throw new HttpError(409, 'This email is already connected to another Firebase account.');
           user = await users.linkFirebase(String(existing._id || existing.id), identity.uid);
           if (!user) throw new HttpError(409, 'This account is already connected to another Firebase account.');
@@ -143,7 +231,7 @@ export function createAuthService({
           user = await users.create({ name, email: identity.email, firebaseUid: identity.uid });
         }
       }
-      return session(user);
+      return signedIn(user);
     },
     async linkFirebase(id, token, googleToken) {
       const identity = await firebaseIdentity(token, false, googleToken);
@@ -178,7 +266,7 @@ export function createAuthService({
 export function verifyToken(token, secret = config.jwtSecret) {
   try {
     const payload = jwt.verify(token, secret, { algorithms: ['HS256'] });
-    if (typeof payload !== 'object' || typeof payload.sub !== 'string' || !/^[a-f\d]{24}$/i.test(payload.sub)) throw new Error();
+    if (typeof payload !== 'object' || (payload.purpose && payload.purpose !== 'access') || typeof payload.sub !== 'string' || !/^[a-f\d]{24}$/i.test(payload.sub)) throw new Error();
     return payload.sub;
   } catch {
     throw new HttpError(401, 'Your session is invalid or expired. Please sign in again.');

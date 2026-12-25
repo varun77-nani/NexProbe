@@ -777,6 +777,20 @@ p { margin: 0; }
   .firebase-auth form { display: grid; gap: 8px; margin-top: 6px; }
   .firebase-auth .form-field { margin-bottom: 5px; }
   .firebase-google span { color: var(--primary); font-weight: 750; }
+  .settings-card h3 { margin: 14px 0 6px; font-size: 16px; }
+  .security-eyebrow { display: block; margin-bottom: 3px; color: var(--primary); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .security-status { display: inline-block; padding: 4px 9px; border-radius: var(--radius-sm); background: var(--bg); color: var(--muted); font-size: 13px; }
+  .settings-card form { margin-top: 18px; }
+  .settings-card .form-field { max-width: 440px; }
+  .password-control { position: relative; }
+  .password-control input { padding-right: 42px; }
+  .password-toggle { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; padding: 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+  .security-submit { width: min(100%, 440px); }
+  .security-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .security-qr { display: block; margin: 14px 0; max-width: 100%; height: auto; }
+  .security-recovery { margin: 18px 0; }
+  .security-recovery ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 8px; max-width: 440px; padding-left: 20px; }
+  .security-message { margin-top: 14px; color: var(--success); font-size: 13px; }
   .workspace-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
   .workspace-heading h1 { margin: 0 0 6px; font-size: 27px; }
   .workspace-heading p { color: var(--muted); font-size: 13px; }

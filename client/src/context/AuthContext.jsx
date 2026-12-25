@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { firebaseLogin, getCurrentUser, loginAccount, registerAccount, setAccessToken } from '../services/api.js';
+import { firebaseLogin, getCurrentUser, loginAccount, registerAccount, setAccessToken, verifyTwoFactor } from '../services/api.js';
 import { firebaseSignOut } from '../services/firebase.js';
 
 const AuthContext = createContext(null);
@@ -54,20 +54,25 @@ export function AuthProvider({ children }) {
 
   useEffect(() => { restore(); }, []);
 
-  async function authenticate(values, register) {
-    const result = await (register ? registerAccount(values) : loginAccount(values));
+  function acceptSession(result) {
     const { token, user } = result.data;
+    if (!token) return result.data;
     setAccessToken(token);
     const stored = storeToken(token);
     setSession({ user, loading: false, error: '', storageWarning: stored ? '' : 'Browser storage is unavailable; your session may not survive a refresh.' });
+    return result.data;
+  }
+
+  async function authenticate(values, register) {
+    return acceptSession(await (register ? registerAccount(values) : loginAccount(values)));
   }
 
   async function authenticateFirebase(idToken) {
-    const result = await firebaseLogin(idToken);
-    const { token, user } = result.data;
-    setAccessToken(token);
-    const stored = storeToken(token);
-    setSession({ user, loading: false, error: '', storageWarning: stored ? '' : 'Browser storage is unavailable; your session may not survive a refresh.' });
+    return acceptSession(await firebaseLogin(idToken));
+  }
+
+  async function authenticateTwoFactor(challenge, code) {
+    return acceptSession(await verifyTwoFactor(challenge, code));
   }
 
   function logout() {
@@ -79,7 +84,7 @@ export function AuthProvider({ children }) {
 
   function updateUser(user) { setSession((current) => ({ ...current, user })); }
 
-  return <AuthContext.Provider value={{ ...session, authenticate, authenticateFirebase, logout, restore, updateUser }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ ...session, authenticate, authenticateFirebase, authenticateTwoFactor, logout, restore, updateUser }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

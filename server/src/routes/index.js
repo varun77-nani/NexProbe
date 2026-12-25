@@ -35,6 +35,10 @@ export function createApiRouter(getDatabaseStatus, auth, dashboard) {
   });
   router.post('/auth/register', authLimit, controller.register);
   router.post('/auth/login', authLimit, controller.login);
+  router.post('/auth/two-factor/verify', authLimit, controller.verifyTwoFactor);
+  router.post('/auth/two-factor/setup', protectedRoute, authLimit, controller.setupTwoFactor);
+  router.post('/auth/two-factor/enable', protectedRoute, authLimit, controller.enableTwoFactor);
+  router.post('/auth/two-factor/disable', protectedRoute, authLimit, controller.disableTwoFactor);
   router.post('/auth/forgot-password', authLimit, controller.forgotPassword);
   router.post('/auth/reset-password', authLimit, controller.resetPassword);
   router.get('/auth/firebase/status', controller.firebaseStatus);

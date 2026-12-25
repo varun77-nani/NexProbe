@@ -1,30 +1,109 @@
 import { useEffect, useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
-import FirebaseAuth from '../components/FirebaseAuth.jsx';
+import { Link } from 'react-router-dom';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { apiErrorMessage, firebaseStatus, linkFirebase, unlinkFirebase } from '../services/api.js';
+import { apiErrorMessage, disableTwoFactor, enableTwoFactor, setupTwoFactor } from '../services/api.js';
 
 export default function SettingsPage() {
   const { user, updateUser } = useAuth();
-  const [configured, setConfigured] = useState(null);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [setup, setSetup] = useState(null);
+  const [qr, setQr] = useState('');
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState([]);
+  const [disabling, setDisabling] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
 
-  useEffect(() => { firebaseStatus().then((result) => setConfigured(result.data.configured)).catch((error) => setMessage(apiErrorMessage(error))); }, []);
+  useEffect(() => {
+    let active = true;
+    setQr('');
+    if (setup) import('qrcode').then(({ default: QRCode }) => QRCode.toDataURL(setup.otpauthUrl, { width: 200, margin: 2 }))
+      .then((value) => { if (active) setQr(value); })
+      .catch(() => { if (active) setError('Could not display the QR code. Use the setup key instead.'); });
+    return () => { active = false; };
+  }, [setup]);
 
-  async function connect(token) {
-    const result = await linkFirebase(token);
-    updateUser(result.data.user);
-    setMessage('Firebase is connected to your NexProbe account.');
-  }
-
-  async function disconnect() {
+  async function start(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
     setMessage('');
     try {
-      const result = await unlinkFirebase();
-      updateUser(result.data.user);
-      setMessage('Firebase was disconnected.');
-    } catch (error) { setMessage(apiErrorMessage(error)); }
+      const result = await setupTwoFactor(password);
+      setSetup(result.data);
+      setPassword('');
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+    finally { setBusy(false); }
   }
 
-  return <div className="page settings-page"><h1>Settings</h1><p>Manage your account and connected services.</p><section className="settings-card"><div className="settings-title"><ShieldCheck size={23} aria-hidden="true" /><div><h2>Firebase authentication</h2><p>Connect Google or Firebase email/password to sign in to NexProbe.</p></div></div><p className="firebase-note">Backend: {configured === null ? 'Checking configuration...' : configured ? 'Configured' : 'Not configured'}.</p><p className="firebase-note">Account: {user.firebaseLinked ? 'Connected' : 'Not connected'}.</p>{!configured && configured !== null && <p className="firebase-note">Configure the Firebase project and server credentials to enable sign-in.</p>}{!user.firebaseLinked && <FirebaseAuth onToken={connect} link showUnavailable />}{user.firebaseLinked && <button className="btn" onClick={disconnect}>Disconnect Firebase</button>}{message && <p role="status" className="firebase-note">{message}</p>}</section></div>;
+  async function enable(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const result = await enableTwoFactor(code);
+      updateUser(result.data.user);
+      setRecovery(result.data.recoveryCodes);
+      setSetup(null);
+      setCode('');
+      setMessage('Two-factor authentication is enabled.');
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+    finally { setBusy(false); }
+  }
+
+  async function disable(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const result = await disableTwoFactor(code);
+      updateUser(result.data.user);
+      setCode('');
+      setDisabling(false);
+      setRecovery([]);
+      setMessage('Two-factor authentication is disabled.');
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+    finally { setBusy(false); }
+  }
+
+  function cancel() {
+    setSetup(null);
+    setDisabling(false);
+    setCode('');
+    setError('');
+  }
+
+  return <div className="page settings-page">
+    <h1>Settings</h1><p>Manage your account and security.</p>
+    <section className="settings-card">
+      <div className="settings-title"><ShieldCheck size={23} aria-hidden="true" /><div><span className="security-eyebrow">Account</span><h2>Security</h2><p>Protect your NexProbe account with two-factor authentication.</p></div></div>
+      <p className="security-status">{user.twoFactorEnabled ? 'Authenticator enabled' : 'Setup required'}</p>
+      <h3>{user.twoFactorEnabled ? 'Authenticator is enabled' : 'Authenticator is optional'}</h3>
+      <p className="firebase-note">Use Google Authenticator or another authenticator app to add a second sign-in verification step.</p>
+
+      {!user.twoFactorEnabled && !setup && <form onSubmit={start}>
+        <div className="form-field"><label htmlFor="security-password">Current password</label><div className="password-control"><input id="security-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></div>
+        {user.hasPassword === false && <p className="firebase-note">If you signed in with Google and have no NexProbe password, <Link to="/forgot-password">set a password first</Link>.</p>}
+        <button className="btn primary security-submit" disabled={busy}>{busy ? 'Please wait...' : 'Set up authenticator'}</button>
+      </form>}
+
+      {setup && <form onSubmit={enable}>
+        <p className="firebase-note">Scan this QR code in your authenticator app, or enter the setup key manually. Then enter the 6-digit code to finish setup.</p>
+        {qr && <img className="security-qr" src={qr} width="200" height="200" alt="Authenticator setup QR code" />}
+        <p className="firebase-note">Setup key: <code>{setup.secret}</code></p>
+        <div className="form-field"><label htmlFor="setup-code">Authenticator code</label><input id="setup-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value)} required /></div>
+        <div className="security-actions"><button className="btn primary" disabled={busy}>{busy ? 'Please wait...' : 'Enable authenticator'}</button><button type="button" className="btn" onClick={cancel} disabled={busy}>Cancel</button></div>
+      </form>}
+
+      {recovery.length > 0 && <div className="security-recovery"><h3>Save your recovery codes</h3><p className="firebase-note">Keep these somewhere safe. Each code can be used once if you lose access to your authenticator. They will not be shown again.</p><ul>{recovery.map((value) => <li key={value}><code>{value}</code></li>)}</ul></div>}
+
+      {user.twoFactorEnabled && !disabling && <button className="btn" onClick={() => { setDisabling(true); setMessage(''); }}>Disable authenticator</button>}
+      {disabling && <form onSubmit={disable}><p className="firebase-note">Enter an authenticator or recovery code to turn off two-factor authentication.</p><div className="form-field"><label htmlFor="disable-code">Authenticator or recovery code</label><input id="disable-code" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value)} required /></div><div className="security-actions"><button className="btn primary" disabled={busy}>{busy ? 'Please wait...' : 'Disable authenticator'}</button><button type="button" className="btn" onClick={cancel} disabled={busy}>Cancel</button></div></form>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {message && <p className="security-message" role="status">{message}</p>}
+    </section>
+  </div>;
 }
