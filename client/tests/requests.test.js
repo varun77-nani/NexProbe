@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { api } from '../src/services/api.js';
-import { executeRequest, getRequestHistory, listSavedRequests } from '../src/services/requestService.js';
+import { executeRequest, getRequestHistory, listSavedRequests, updateSavedRequest } from '../src/services/requestService.js';
 
 test('workspace service forwards all configuration and unwraps API envelopes', async () => {
   const original = api.defaults.adapter;
@@ -19,5 +19,20 @@ test('workspace service forwards all configuration and unwraps API envelopes', a
     assert.deepEqual(calls[1].params, { collectionId: 'collection' });
     assert.deepEqual(await getRequestHistory(10), []);
     assert.deepEqual(calls[2].params, { limit: 10 });
+  } finally { api.defaults.adapter = original; }
+});
+
+test('moving a saved request sends the destination collection and folder to the existing API', async () => {
+  const original = api.defaults.adapter;
+  let call;
+  api.defaults.adapter = async (config) => {
+    call = config;
+    return { data: { success: true, data: { _id: 'request', collectionId: 'target', folderId: null } }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  try {
+    assert.deepEqual(await updateSavedRequest('request', { collectionId: 'target', folderId: null }), { _id: 'request', collectionId: 'target', folderId: null });
+    assert.equal(call.method, 'patch');
+    assert.equal(call.url, '/requests/request');
+    assert.deepEqual(JSON.parse(call.data), { collectionId: 'target', folderId: null });
   } finally { api.defaults.adapter = original; }
 });
