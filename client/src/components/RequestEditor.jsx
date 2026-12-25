@@ -58,7 +58,7 @@ export default function RequestEditor({ initialValue = {}, onSave, onChange, loa
   function authChange(key, value) { setAuthentication((current) => ({ ...current, [key]: value })); }
 
   return <div className="request-editor"><div className="request-bar"><select aria-label="HTTP method" value={method} onChange={(event) => setMethod(event.target.value)}>{methods.map((item) => <option key={item}>{item}</option>)}</select><input aria-label="Request URL" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://api.example.com/endpoint" /><button className="btn primary" disabled={loading || !url.trim()} onClick={() => onSave(configuration())}>{loading ? 'Sending...' : 'Send'}</button></div>
-    <div className="request-tabs" role="tablist" aria-label="Request configuration">{['params', 'headers', 'body', 'auth'].map((tab) => <button role="tab" aria-selected={activeTab === tab} key={tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab === 'params' ? 'Params' : tab === 'auth' ? 'Auth' : tab[0].toUpperCase() + tab.slice(1)}</button>)}</div>
+    <div className="request-tabs" role="tablist" aria-label="Request configuration">{['params', 'headers', 'auth', 'body'].map((tab) => <button role="tab" aria-selected={activeTab === tab} key={tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab === 'params' ? 'Params' : tab === 'auth' ? 'Authorization' : tab[0].toUpperCase() + tab.slice(1)}</button>)}</div>
     <div className="request-content">
       {activeTab === 'params' && <KeyValues value={params} onChange={setParams} label="Parameter" />}
       {activeTab === 'headers' && <KeyValues value={headers} onChange={setHeaders} label="Header" />}

@@ -9,6 +9,7 @@ function HistoryPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [sort, setSort] = useState('newest');
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
@@ -39,8 +40,9 @@ function HistoryPage() {
     }
   };
 
-  const handleCopyUrl = (url) => {
-    navigator.clipboard.writeText(url);
+  const handleCopyUrl = async (url) => {
+    try { await navigator.clipboard.writeText(url); setError(''); }
+    catch { setError('Unable to copy the URL.'); }
   };
 
   const filteredHistory = history.filter(item => {
@@ -50,7 +52,7 @@ function HistoryPage() {
                          (filterStatus === 'success' && item.statusCode >= 200 && item.statusCode < 400) ||
                          (filterStatus === 'error' && (!item.statusCode || item.statusCode >= 400));
     return matchesSearch && matchesFilter;
-  });
+  }).sort((a, b) => sort === 'oldest' ? new Date(a.timestamp) - new Date(b.timestamp) : new Date(b.timestamp) - new Date(a.timestamp));
 
   const getStatusClass = (status) => {
     if (!status) return 'info';
@@ -74,7 +76,7 @@ function HistoryPage() {
   return (
     <div className="page">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
-        <h1>History</h1>
+        <div><span className="section-eyebrow">YOUR REQUEST TIMELINE</span><h1>History</h1><p className="page-subtitle">Find and revisit your recent API activity.</p></div>
         {history.length > 0 && (
           <button className="btn btn-secondary btn-sm" onClick={handleClearHistory} style={{ color: 'var(--danger)' }}>
             <Trash2 size={16} /> Clear All
@@ -89,6 +91,7 @@ function HistoryPage() {
             <Search size={16} />
             <input
               type="text"
+              aria-label="Search history"
               placeholder="Search by URL or method..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -96,6 +99,7 @@ function HistoryPage() {
           </div>
           <select
             value={filterStatus}
+            aria-label="Filter by status"
             onChange={(e) => setFilterStatus(e.target.value)}
             className="form-field"
             style={{ minWidth: '150px' }}
@@ -104,6 +108,7 @@ function HistoryPage() {
             <option value="success">Success (2xx-3xx)</option>
             <option value="error">Error (4xx-5xx)</option>
           </select>
+          <select aria-label="Sort history" value={sort} onChange={(event) => setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
         </div>
       )}
 
@@ -113,8 +118,8 @@ function HistoryPage() {
             <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
             <polyline points="9 22 9 12 15 12 15 22" />
           </svg>
-          <h3>No requests in history</h3>
-          <p>Your API requests will appear here as you send them.</p>
+          <h3>{history.length ? 'No matching requests' : 'No requests in history'}</h3>
+          <p>{history.length ? 'Try a different search or filter.' : 'Your API requests will appear here as you send them.'}</p>
         </div>
       ) : (
         <div className="table-wrapper">
@@ -150,7 +155,7 @@ function HistoryPage() {
                     )}
                   </td>
                   <td style={{ fontFamily: '"JetBrains Mono", monospace', fontSize: '12px' }}>
-                    {item.responseTime || '-'}ms
+                    {item.responseTime != null ? `${item.responseTime} ms` : '—'}
                   </td>
                   <td style={{ fontSize: '12px', color: 'var(--muted)' }}>
                     {new Date(item.timestamp).toLocaleString()}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Folder, Clock, Radio } from 'lucide-react';
+import { Activity, ArrowRight, CheckCircle2, Clock3, Folder, Radio, XCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api, apiErrorMessage } from '../services/api.js';
 
@@ -7,158 +7,46 @@ export default function DashboardPage() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [selectedDay, setSelectedDay] = useState(null);
 
   useEffect(() => {
     async function fetchDashboard() {
-      try {
-        const response = await api.get('/dashboard');
-        setStats(response.data.data);
-      } catch (error) {
-        setError(apiErrorMessage(error));
-      } finally {
-        setLoading(false);
-      }
+      try { const response = await api.get('/dashboard'); setStats(response.data.data); }
+      catch (failure) { setError(apiErrorMessage(failure)); }
+      finally { setLoading(false); }
     }
-
     fetchDashboard();
   }, []);
 
-  if (loading) {
-    return (
-      <div className="page">
-        <h1>Dashboard</h1>
-        <p style={{ color: 'var(--muted)' }}>Loading...</p>
-      </div>
-    );
-  }
-
-  if (!stats) {
-    return (
-      <div className="page">
-        <h1>Dashboard</h1>
-        <p role="alert" style={{ color: 'var(--danger)' }}>{error || 'Unable to load dashboard'}</p>
-      </div>
-    );
-  }
+  if (loading) return <div className="page"><h1>Dashboard</h1><p role="status">Loading dashboard...</p></div>;
+  if (!stats) return <div className="page"><h1>Dashboard</h1><p role="alert" className="form-error">{error || 'Unable to load dashboard'}</p></div>;
 
   const total = stats.metrics?.total ?? stats.requestCount ?? 0;
   const successful = stats.metrics?.successful ?? stats.successfulCount ?? 0;
   const failed = stats.metrics?.failed ?? stats.failedCount ?? 0;
+  const activity = stats.activity || [];
+  const peak = Math.max(1, ...activity.map((day) => day.total));
+  const day = activity.find((item) => item.date === selectedDay);
+  const metrics = [
+    { label: 'Total requests', value: total, icon: Activity, detail: 'All time', tone: 'violet' },
+    { label: 'Successful', value: successful, icon: CheckCircle2, detail: '2xx and 3xx responses', tone: 'green' },
+    { label: 'Failed', value: failed, icon: XCircle, detail: 'Errors and failed responses', tone: 'red' },
+    { label: 'Collections', value: stats.metrics?.collections ?? stats.collections?.length ?? 0, icon: Folder, detail: 'Saved collections', tone: 'blue' },
+  ];
 
-  return (
-    <div className="page">
-      <div className="page-title">
-        <h1>Dashboard</h1>
-        <Link className="btn primary" to="/workspace"><Radio className="icon" />New request</Link>
-      </div>
-
-      <div className="stat-strip">
-        <div className="stat-card">
-          <div className="stat-label">Total Requests</div>
-          <div className="stat-value">{total}</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Successful (2xx, 3xx)</div>
-          <div className="stat-value" style={{ color: 'var(--success)' }}>{successful}</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Failed (4xx, 5xx)</div>
-          <div className="stat-value" style={{ color: 'var(--danger)' }}>{failed}</div>
-        </div>
-        <div className="stat-card"><div className="stat-label">Saved collections</div><div className="stat-value">{stats.metrics?.collections ?? stats.collections?.length ?? 0}</div></div>
-      </div>
-      {stats.activity && <p style={{ color: 'var(--muted)', marginBottom: '20px' }}>Recent API activity: {stats.activity.reduce((sum, day) => sum + day.total, 0)} requests in the last 7 days.</p>}
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-        <section>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <h2>Recent History</h2>
-            <Link className="btn" to="/history" title="View all history">
-              <Clock className="icon" />
-              All
-            </Link>
-          </div>
-
-          {stats.recentHistory && stats.recentHistory.length > 0 ? (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Method</th>
-                  <th>URL</th>
-                  <th>Status</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stats.recentHistory.slice(0, 5).map((item) => {
-                  const methodClass = `method-${item.method.toLowerCase()}`;
-                  const statusClass = item.statusCode
-                    ? item.statusCode < 300
-                      ? 'status-2xx'
-                      : item.statusCode < 400
-                      ? 'status-3xx'
-                      : item.statusCode < 500
-                      ? 'status-4xx'
-                      : 'status-5xx'
-                    : '';
-
-                  return (
-                    <tr key={item.id || item._id}>
-                      <td><span className={`method-badge ${methodClass}`}>{item.method}</span></td>
-                      <td style={{ fontSize: '12px', fontFamily: '"JetBrains Mono", monospace', maxWidth: '250px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.url}>{item.url}</td>
-                      <td>{item.statusCode ? <span className={`status-badge ${statusClass}`}>{item.statusCode}</span> : '—'}</td>
-                      <td>{item.responseTime ? `${item.responseTime}ms` : '—'}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          ) : (
-            <div className="empty-state">
-              <Clock size={32} />
-              <h3>No requests yet</h3>
-              <p>Your request history will appear here once you send your first API request.</p>
-            </div>
-          )}
-        </section>
-
-        <section>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-            <h2>Collections</h2>
-            <Link className="btn primary" to="/collections?new=1" title="Create a new collection">
-              <Plus className="icon" />
-              New
-            </Link>
-          </div>
-
-          {stats.collections && stats.collections.length > 0 ? (
-            <div style={{ display: 'grid', gap: '12px' }}>
-              {stats.collections.map((collection) => (
-                <Link key={collection.id || collection._id} to={`/collections?selected=${collection.id || collection._id}`} style={{ padding: '16px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', color: 'inherit', textDecoration: 'none' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <Folder size={20} style={{ color: 'var(--primary)' }} />
-                    <div>
-                      <div style={{ fontWeight: 600, color: 'var(--text)' }}>{collection.name}</div>
-                      {collection.description && <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }}>{collection.description}</div>}
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="empty-state">
-              <Folder size={32} />
-              <h3>No collections yet</h3>
-              <p>Create a collection to organize your API requests by project or domain.</p>
-              <Link className="btn primary" to="/collections?new=1" style={{ marginTop: '16px' }}>
-                <Plus className="icon" />
-                Create Collection
-              </Link>
-            </div>
-          )}
-        </section>
-      </div>
+  return <div className="page dashboard-page">
+    <header className="dashboard-hero"><div><span className="section-eyebrow">YOUR API COMMAND CENTER</span><h1>Good to see you.</h1><p>Everything you need to keep your APIs moving.</p></div><Link className="btn primary" to="/workspace"><Radio size={16} />New request <ArrowRight size={15} /></Link></header>
+    <div className="stat-strip">{metrics.map(({ label, value, icon: Icon, detail, tone }) => <div className="stat-card metric-card" key={label}><div className="metric-top"><span>{label}</span><span className={`metric-icon ${tone}`}><Icon size={17} /></span></div><div className="stat-value">{value.toLocaleString()}</div><span className="metric-detail">{detail}</span></div>)}</div>
+    <div className="dashboard-grid">
+      <section className="dashboard-card activity-card"><div className="card-heading"><div><span className="section-eyebrow">LAST 7 DAYS · UTC</span><h2>Request activity</h2><p>{day ? `${day.total} requests · ${day.successful} successful · ${day.failed} failed` : 'Select a day to explore your activity.'}</p></div><Activity size={20} /></div>
+        <div className="activity-chart" aria-label="Requests per day">{activity.map((item) => <button key={item.date} className={`activity-day ${selectedDay === item.date ? 'selected' : ''}`} onClick={() => setSelectedDay(item.date)} aria-pressed={selectedDay === item.date} aria-label={`${item.date}: ${item.total} requests`}><span className="activity-count">{item.total}</span><span className="activity-track"><span className="activity-bar" style={{ height: `${Math.max(item.total ? 8 : 2, item.total / peak * 100)}%` }} /></span><span>{new Date(`${item.date}T00:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })}</span></button>)}</div>
+      </section>
+      <section className="dashboard-card dashboard-collections"><div className="card-heading"><div><span className="section-eyebrow">KEEP IT ORGANIZED</span><h2>Collections</h2><p>Your recently created collections.</p></div><Link className="text-link" to="/collections">View all <ArrowRight size={14} /></Link></div>
+        {stats.collections?.length ? <div className="dashboard-list">{stats.collections.map((collection) => <Link className="dashboard-collection" key={collection.id || collection._id} to={`/collections?selected=${collection.id || collection._id}`}><span className="metric-icon violet"><Folder size={17} /></span><span><strong>{collection.name}</strong><small>{collection.description || 'No description'}</small></span><ArrowRight size={15} /></Link>)}</div> : <div className="dashboard-empty"><Folder size={24} /><p>No collections yet.</p><Link className="text-link" to="/collections?new=1">Create your first collection <ArrowRight size={14} /></Link></div>}
+      </section>
+      <section className="dashboard-card dashboard-recent"><div className="card-heading"><div><span className="section-eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Recent activity</h2><p>Your latest requests, all in one place.</p></div><Link className="text-link" to="/history">View history <ArrowRight size={14} /></Link></div>
+        {stats.recentHistory?.length ? <div className="table-wrapper"><table className="table"><thead><tr><th>Method</th><th>Request URL</th><th>Status</th><th>Time</th></tr></thead><tbody>{stats.recentHistory.map((item) => <tr key={item.id || item._id}><td><span className={`method-badge method-${item.method.toLowerCase()}`}>{item.method}</span></td><td className="recent-url" title={item.url}>{item.url}</td><td>{item.statusCode ? <span className={`status-badge status-${Math.floor(item.statusCode / 100)}xx`}>{item.statusCode}</span> : <span className="form-error">Error</span>}</td><td>{item.responseTime != null ? `${item.responseTime} ms` : '—'}</td></tr>)}</tbody></table></div> : <div className="dashboard-empty"><Clock3 size={24} /><p>No requests yet. Send one to see it here.</p><Link className="text-link" to="/workspace">Open workspace <ArrowRight size={14} /></Link></div>}
+      </section>
     </div>
-  );
+  </div>;
 }
-

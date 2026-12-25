@@ -5,6 +5,7 @@ function ResponseViewer({ response, loading }) {
   const [tab, setTab] = useState('pretty');
   const [searchTerm, setSearchTerm] = useState('');
   const [wrap, setWrap] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   if (!response && !loading) {
     return (
@@ -44,7 +45,7 @@ function ResponseViewer({ response, loading }) {
   const statusClass = status >= 200 && status < 400 ? 'success' : status >= 400 ? 'error' : 'info';
   
   let parsedBody = body;
-  let isJSON = false;
+  let isJSON = typeof body === 'object' && body !== null;
   try {
     if (typeof body === 'string' && body) {
       parsedBody = JSON.parse(body);
@@ -55,7 +56,7 @@ function ResponseViewer({ response, loading }) {
   }
 
   const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
-  const displayBody = tab === 'raw' ? rawBody : isJSON ? JSON.stringify(parsedBody, null, 2) : rawBody;
+  const displayBody = tab === 'raw' ? rawBody : isJSON ? JSON.stringify(parsedBody, null, 2) : formatXml(rawBody);
   
   let filteredBody = displayBody;
   if (searchTerm) {
@@ -71,18 +72,21 @@ function ResponseViewer({ response, loading }) {
       .join('\n');
   }
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(displayBody);
+  const handleCopy = async () => {
+    try { await navigator.clipboard.writeText(displayBody); setActionError(''); }
+    catch { setActionError('Unable to copy the response.'); }
   };
 
   const handleDownload = () => {
     const element = document.createElement('a');
     const file = new Blob([displayBody], { type: 'text/plain' });
-    element.href = URL.createObjectURL(file);
+    const url = URL.createObjectURL(file);
+    element.href = url;
     element.download = `response-${Date.now()}.txt`;
     document.body.appendChild(element);
     element.click();
     document.body.removeChild(element);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -117,6 +121,7 @@ function ResponseViewer({ response, loading }) {
 
       {tab === 'pretty' || tab === 'raw' ? (
         <>
+          {actionError && <p role="alert" className="form-error">{actionError}</p>}
           <div className="response-toolbar">
             <div className="search-box">
               <Search size={16} />
@@ -162,6 +167,23 @@ function ResponseViewer({ response, loading }) {
       )}
     </div>
   );
+}
+
+function formatXml(text) {
+  if (!text?.trim().startsWith('<')) return text;
+  const document = new DOMParser().parseFromString(text, 'application/xml');
+  if (document.querySelector('parsererror')) return text;
+  const serializer = new XMLSerializer();
+  function render(node, depth) {
+    const prefix = '  '.repeat(depth);
+    if (node.nodeType !== Node.ELEMENT_NODE) return prefix + serializer.serializeToString(node);
+    const children = [...node.childNodes];
+    if (!children.some((child) => child.nodeType === Node.ELEMENT_NODE) || children.some((child) => child.nodeType === Node.TEXT_NODE && child.textContent.trim())) return prefix + serializer.serializeToString(node);
+    const serialized = serializer.serializeToString(node.cloneNode(false));
+    const open = serialized.replace(/\s*\/>$/, '>');
+    return `${prefix}${open}\n${children.filter((child) => child.nodeType !== Node.TEXT_NODE || child.textContent.trim()).map((child) => render(child, depth + 1)).join('\n')}\n${prefix}</${node.nodeName}>`;
+  }
+  return [...document.childNodes].map((node) => render(node, 0)).join('\n');
 }
 
 function JsonTokens({ text }) {

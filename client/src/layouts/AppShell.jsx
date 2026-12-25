@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, ChevronDown, Settings } from 'lucide-react';
+import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, Settings } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Brand from '../components/Brand.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -128,7 +128,6 @@ export default function AppShell({ children }) {
             <div className="user-menu">
               <span className="user-menu-btn">
                 {user?.name}
-                <ChevronDown className="icon" size={14} />
               </span>
             </div>
           </div>
