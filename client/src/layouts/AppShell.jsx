@@ -78,6 +78,7 @@ export default function AppShell({ children }) {
               key={item.to}
               to={item.to}
               className={`sidebar-item ${isActive(item.to) ? 'active' : ''}`}
+              aria-current={isActive(item.to) ? 'page' : undefined}
               onClick={closeMobileSidebar}
             >
               <item.icon className="icon" />
@@ -106,6 +107,14 @@ export default function AppShell({ children }) {
         </div>
       </aside>
 
+      {sidebarMobileOpen && (
+        <button
+          className="sidebar-backdrop"
+          aria-label="Close navigation"
+          onClick={closeMobileSidebar}
+        />
+      )}
+
       <div className="app-main">
         <header className="app-top-bar">
           <div className="top-bar-left">
@@ -131,9 +140,10 @@ export default function AppShell({ children }) {
             </button>
 
             <div className="user-menu">
-              <span className="user-menu-btn">
-                {user?.name}
+              <span className="user-avatar" aria-hidden="true">
+                {user?.name?.trim()?.slice(0, 1)?.toUpperCase() || 'U'}
               </span>
+              <span className="user-menu-btn">{user?.name}</span>
             </div>
           </div>
         </header>

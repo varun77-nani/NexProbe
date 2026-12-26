@@ -118,14 +118,14 @@ export default function AdminPage() {
 
   if (user?.role !== 'admin') return <Navigate to="/dashboard" replace />;
 
-  return <div className="page">
-    <div className="page-title"><div><h1>Admin</h1><p>Manage user access, collections and platform activity.</p></div></div>
+  return <div className="page admin-page">
+    <header className="page-title"><div><span className="section-eyebrow">PLATFORM OVERVIEW</span><h1>Admin</h1><p>Manage user access, collections and platform activity.</p></div></header>
     {error && <p className="form-error" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {loading ? <p role="status">Loading admin data...</p> : <>
-      <section className="settings-card" style={{ marginBottom: '24px', maxWidth: 'none' }}>
+      <section className="settings-card admin-section">
         <h2>Users</h2>
-        {!users.length ? <p>No users found.</p> : <div style={{ overflowX: 'auto' }}><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        {!users.length ? <p>No users found.</p> : <div className="table-wrapper"><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>
           {users.map((item) => <tr key={userId(item)}>
             <td>{item.name || 'Unnamed user'}</td><td>{item.email}</td>
             <td><select aria-label={`Role for ${item.name || item.email}`} value={item.role || 'user'} disabled={Boolean(busy)} onChange={(event) => update(item, { role: event.target.value })}>
@@ -136,7 +136,7 @@ export default function AdminPage() {
           </tr>)}
         </tbody></table></div>}
       </section>
-      <section className="settings-card admin-collections" style={{ marginBottom: '24px', maxWidth: 'none' }}>
+      <section className="settings-card admin-section admin-collections">
         <h2>Collections</h2><p>Inspect collections across the platform. Deleting a collection keeps its saved requests with their owner.</p>
         <div className="admin-collection-filters">
           <label className="form-field">Search collections<input type="search" value={collectionSearch} placeholder="Collection name, description or owner" onChange={(event) => setCollectionSearch(event.target.value)} /></label>
@@ -144,12 +144,12 @@ export default function AdminPage() {
           <label className="form-field">Sort<select value={collectionSort} onChange={(event) => setCollectionSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name A–Z</option></select></label>
         </div>
         {collectionError && <p className="form-error" role="alert">{collectionError} <button className="btn" onClick={() => setCollectionRefresh((value) => value + 1)}>Retry</button></p>}
-        {collectionsLoading ? <p role="status">Loading collections...</p> : !collections.length ? <p>No collections found.</p> : <div style={{ overflowX: 'auto' }}><table className="table"><thead><tr><th>Collection</th><th>Owner</th><th>Folders</th><th>Requests</th><th>Actions</th></tr></thead><tbody>{collections.map((item) => <tr key={item._id || item.id}><td>{item.name}</td><td>{item.owner ? `${item.owner.name || 'Unknown'}${item.owner.email ? ` (${item.owner.email})` : ''}` : 'Unknown owner'}</td><td>{item.folders?.length || 0}</td><td>{item.requestCount || 0}</td><td><div className="collection-tools"><button className="btn" onClick={() => inspect(item)}>Inspect</button><button className="btn" onClick={() => setConfirmation(item)}>Delete</button></div></td></tr>)}</tbody></table></div>}
+        {collectionsLoading ? <p role="status">Loading collections...</p> : !collections.length ? <p>No collections found.</p> : <div className="table-wrapper"><table className="table"><thead><tr><th>Collection</th><th>Owner</th><th>Folders</th><th>Requests</th><th>Actions</th></tr></thead><tbody>{collections.map((item) => <tr key={item._id || item.id}><td>{item.name}</td><td>{item.owner ? `${item.owner.name || 'Unknown'}${item.owner.email ? ` (${item.owner.email})` : ''}` : 'Unknown owner'}</td><td>{item.folders?.length || 0}</td><td>{item.requestCount || 0}</td><td><div className="collection-tools"><button className="btn" onClick={() => inspect(item)}>Inspect</button><button className="btn" onClick={() => setConfirmation(item)}>Delete</button></div></td></tr>)}</tbody></table></div>}
         {inspection && <section className="admin-inspection" aria-label="Collection inspection"><h3>{inspection.collection.name}</h3><p>Owner: {inspection.collection.owner?.name || 'Unknown'} {inspection.collection.owner?.email || ''}</p>{inspectionLoading ? <p role="status">Loading collection details...</p> : <><h4>Folders</h4>{inspection.data?.folders?.length ? <AdminFolders folders={adminCollectionTree(inspection.data.folders)} /> : <p>No folders.</p>}<h4>Saved requests</h4>{inspection.data?.requests?.length ? <ul>{inspection.data.requests.map((request) => <li key={request._id}><strong>{request.method} {request.name}</strong><div><code>{request.url}</code></div>{request.folderId && <div>Folder: {inspection.data.folders.find((item) => item._id === request.folderId)?.name || 'Unknown'}</div>}<div>Authentication: {request.authentication || 'none'} · Body: {request.bodyType || 'json'}</div>{request.description && <p>{request.description}</p>}{Object.keys(request.headers || {}).length > 0 && <div>Headers: {Object.entries(request.headers).map(([key, value]) => `${key}: ${value}`).join(', ')}</div>}{Object.keys(request.params || {}).length > 0 && <div>Parameters: {Object.entries(request.params).map(([key, value]) => `${key}: ${value}`).join(', ')}</div>}</li>)}</ul> : <p>No saved requests.</p>}</>}<button className="btn" onClick={() => { inspectionRequest.current++; setInspection(null); }}>Close inspection</button></section>}
       </section>
-      <section className="settings-card" style={{ maxWidth: 'none' }}>
+      <section className="settings-card admin-section">
         <h2>Activity</h2>
-        {!activity.length ? <p>No activity found.</p> : <div style={{ overflowX: 'auto' }}><table className="table"><thead><tr><th>Action</th><th>User</th><th>Time</th></tr></thead><tbody>
+        {!activity.length ? <p>No activity found.</p> : <div className="table-wrapper"><table className="table"><thead><tr><th>Action</th><th>User</th><th>Time</th></tr></thead><tbody>
           {activity.map((item, index) => <tr key={item._id || item.id || index}><td>{activityText(item)}</td><td>{item.user?.name || item.user?.email || item.userEmail || item.email || (typeof item.user === 'string' ? item.user : '') || item.userId || '—'}</td><td>{activityTime(item)}</td></tr>)}
         </tbody></table></div>}
       </section>

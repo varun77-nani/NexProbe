@@ -96,12 +96,12 @@ export default function EnvironmentsPage() {
     finally { setBusy(false); }
   }
 
-  return <div className="page">
-    <div className="page-title"><div><h1>Environments</h1><p>Manage variables for each stage of your API workflow.</p></div><button className="btn primary" onClick={() => open()} disabled={busy}><Plus size={16} />New environment</button></div>
+  return <div className="page environments-page">
+    <div className="page-title"><div><span className="section-eyebrow">CONFIGURE YOUR WORKSPACE</span><h1>Environments</h1><p className="page-subtitle">Manage variables for each stage of your API workflow.</p></div><button className="btn primary" onClick={() => open()} disabled={busy}><Plus size={16} />New environment</button></div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {loading ? <p role="status">Loading environments...</p> : !environments.length ? <div className="empty-state"><h3>No environments yet</h3><p>Create an environment to manage its variables.</p><button className="btn primary" onClick={() => open()}>Create environment</button></div> : <div className="collections-grid">
-      {environments.map((environment) => <article className="feature-card" key={environmentId(environment) || environment.name}>
+      {environments.map((environment) => <article className="feature-card environment-card" key={environmentId(environment) || environment.name}>
         <div className="collection-heading"><h3>{environment.name}</h3><div><button className="btn" aria-label={`Edit ${environment.name}`} onClick={() => open(environment)} disabled={busy}><Pencil size={16} /></button><button className="btn" aria-label={`Delete ${environment.name}`} onClick={() => remove(environment)} disabled={busy}><Trash2 size={16} /></button></div></div>
         <p>{variablesFor(environment.variables).length} variable(s)</p>
         {variablesFor(environment.variables).map((variable, index) => <p key={`${variable.key}-${index}`}><code>{variable.key}</code>: {variable.secret ? '••••••' : variable.value}</p>)}

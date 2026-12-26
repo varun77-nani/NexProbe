@@ -77,7 +77,7 @@ export default function SettingsPage() {
   }
 
   return <div className="page settings-page">
-    <h1>Settings</h1><p>Manage your account and security.</p>
+    <header className="settings-page-heading"><span className="section-eyebrow">YOUR ACCOUNT</span><h1>Settings</h1><p>Manage your account and security.</p></header>
     <section className="settings-card">
       <div className="settings-title"><ShieldCheck size={23} aria-hidden="true" /><div><span className="security-eyebrow">Account</span><h2>Security</h2><p>Protect your NexProbe account with two-factor authentication.</p></div></div>
       <p className="security-status">{user.twoFactorEnabled ? 'Authenticator enabled' : 'Setup required'}</p>

@@ -117,40 +117,19 @@ function HistoryPage() {
   }
 
   return (
-    <div className="page">
-
-      {/* Page heading */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: '24px'
-        }}
-      >
+    <div className="page history-page">
+      <header className="history-heading">
         <div>
-          <span className="section-eyebrow">
-            YOUR REQUEST TIMELINE
-          </span>
-
+          <span className="section-eyebrow">YOUR REQUEST TIMELINE</span>
           <h1>History</h1>
-
-          <p className="page-subtitle">
-            Find and revisit your recent API activity.
-          </p>
+          <p className="page-subtitle">Find and revisit your recent API activity.</p>
         </div>
-
         {history.length > 0 && (
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={handleClearHistory}
-            style={{ color: 'var(--danger)' }}
-          >
-            <Trash2 size={16} />
-            Clear All
+          <button className="btn danger" onClick={handleClearHistory}>
+            <Trash2 size={16} />Clear history
           </button>
         )}
-      </div>
+      </header>
 
       {error && (
         <p role="alert" className="form-error">
@@ -158,22 +137,9 @@ function HistoryPage() {
         </p>
       )}
 
-      {/* Search and filters */}
-      <div
-        className="history-controls"
-        style={{
-          display: 'flex',
-          gap: '12px',
-          marginBottom: '24px',
-          flexWrap: 'wrap'
-        }}
-      >
-        <div
-          className="search-box"
-          style={{ flex: 1, maxWidth: 'none' }}
-        >
+      <div className="history-controls">
+        <div className="search-box history-search">
           <Search size={16} />
-
           <input
             type="text"
             aria-label="Search history"
@@ -185,22 +151,19 @@ function HistoryPage() {
           />
         </div>
 
-        {/* Status filter */}
         <select
           value={filterStatus}
           aria-label="Filter by status"
           onChange={(event) =>
             setFilterStatus(event.target.value)
           }
-          className="form-field"
-          style={{ minWidth: '150px' }}
+          className="history-filter"
         >
           <option value="all">All statuses</option>
           <option value="success">Success (2xx-3xx)</option>
           <option value="error">Error (4xx-5xx)</option>
         </select>
 
-        {/* HTTP method filter */}
         <select
           aria-label="Filter method"
           value={method}
@@ -225,10 +188,8 @@ function HistoryPage() {
           ))}
         </select>
 
-        {/* Date filters */}
-        <label>
-          From
-
+        <label className="history-date">
+          <span>From</span>
           <input
             type="date"
             value={from}
@@ -238,9 +199,8 @@ function HistoryPage() {
           />
         </label>
 
-        <label>
-          To
-
+        <label className="history-date">
+          <span>To</span>
           <input
             type="date"
             value={to}
@@ -250,7 +210,6 @@ function HistoryPage() {
           />
         </label>
 
-        {/* Sorting */}
         <select
           aria-label="Sort history"
           value={sort}
@@ -263,7 +222,6 @@ function HistoryPage() {
         </select>
       </div>
 
-      {/* History results */}
       {filteredHistory.length === 0 ? (
         <div className="empty-state">
 
@@ -298,12 +256,12 @@ function HistoryPage() {
 
             <thead>
               <tr>
-                <th style={{ minWidth: '100px' }}>Method</th>
-                <th style={{ minWidth: '250px' }}>URL</th>
-                <th style={{ minWidth: '100px' }}>Status</th>
-                <th style={{ minWidth: '100px' }}>Time</th>
-                <th style={{ minWidth: '180px' }}>Date</th>
-                <th style={{ minWidth: '120px' }}>Actions</th>
+                <th className="history-method-column">Method</th>
+                <th className="history-url-column">URL</th>
+                <th>Status</th>
+                <th>Time</th>
+                <th>Date</th>
+                <th>Actions</th>
               </tr>
             </thead>
 
@@ -321,13 +279,7 @@ function HistoryPage() {
                     </span>
                   </td>
 
-                  <td
-                    style={{
-                      fontFamily: '"JetBrains Mono", monospace',
-                      fontSize: '12px',
-                      wordBreak: 'break-word'
-                    }}
-                  >
+                  <td className="history-url">
                     {item.url}
                   </td>
 
@@ -341,55 +293,31 @@ function HistoryPage() {
                         {item.statusCode}
                       </span>
                     ) : (
-                      <span
-                        style={{
-                          color: 'var(--danger)',
-                          fontSize: '12px'
-                        }}
-                      >
+                      <span className="form-error">
                         Error
                       </span>
                     )}
                   </td>
 
-                  <td
-                    style={{
-                      fontFamily: '"JetBrains Mono", monospace',
-                      fontSize: '12px'
-                    }}
-                  >
+                  <td className="history-time">
                     {item.responseTime != null
                       ? `${item.responseTime} ms`
                       : '—'}
                   </td>
 
-                  <td
-                    style={{
-                      fontSize: '12px',
-                      color: 'var(--muted)'
-                    }}
-                  >
+                  <td className="history-date-value">
                     {item.timestamp
                       ? new Date(item.timestamp).toLocaleString()
                       : '—'}
                   </td>
 
                   <td>
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: '8px'
-                      }}
-                    >
+                    <div className="history-actions">
                       <button
-                        className="btn-icon"
+                        className="btn icon-button"
                         onClick={() => handleCopyUrl(item.url)}
                         title="Copy URL"
                         aria-label="Copy URL"
-                        style={{
-                          width: '28px',
-                          height: '28px'
-                        }}
                       >
                         <Copy size={14} />
                       </button>
@@ -421,13 +349,6 @@ function HistoryPage() {
           </table>
         </div>
       )}
-
-      <style>{`
-        .table-wrapper {
-          overflow-x: auto;
-          border-radius: var(--radius-lg);
-        }
-      `}</style>
 
     </div>
   );
