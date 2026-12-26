@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createApp } from '../src/app.js';
 
 let server;
@@ -58,4 +61,27 @@ test('CORS does not authorize an unconfigured origin', async () => {
 test('development CORS allows the equivalent loopback frontend origin', async () => {
   const response = await fetch(`${baseUrl}/api/health`, { headers: { Origin: 'http://127.0.0.1:5173' } });
   assert.equal(response.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
+});
+
+test('same-origin production serves the frontend without hiding API errors', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'nexprobe-static-'));
+  await mkdir(join(staticDir, 'assets'));
+  await writeFile(join(staticDir, 'index.html'), '<!doctype html><title>NexProbe fixture</title>');
+  await writeFile(join(staticDir, 'assets', 'app.js'), 'fixture');
+  const app = createApp({ getStatus: () => 'connected', staticDir }).listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  const base = `http://127.0.0.1:${app.address().port}`;
+  try {
+    assert.equal((await fetch(`${base}/`)).status, 200);
+    assert.match(await (await fetch(`${base}/forgot-password`)).text(), /NexProbe fixture/);
+    assert.match(await (await fetch(`${base}/reset-password?token=fixture`)).text(), /NexProbe fixture/);
+    assert.equal(await (await fetch(`${base}/assets/app.js`)).text(), 'fixture');
+    const missing = await fetch(`${base}/api/missing`);
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await missing.json(), { success: false, message: 'Route not found.' });
+    assert.equal((await fetch(`${base}/api/health`)).status, 200);
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+    await rm(staticDir, { recursive: true, force: true });
+  }
 });

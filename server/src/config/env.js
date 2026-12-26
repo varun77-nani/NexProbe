@@ -42,7 +42,7 @@ export const config = {
   nodeEnv,
   port: portFrom(process.env.PORT || '5000'),
   mongoUri: mongoUriFrom(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/nexprobe'),
-  clientUrl: originFrom(process.env.CLIENT_URL || 'http://localhost:5173'),
+  clientUrl: originFrom(process.env.CLIENT_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173'),
   jwtSecret: placeholder ? randomBytes(48).toString('hex') : suppliedSecret,
   jwtExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1h',
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || '',

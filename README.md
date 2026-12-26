@@ -113,6 +113,16 @@ overwritten. Google sign-in does not require a separate email verification step.
 
 ### Render deployment
 
+- For a single-service deployment, use the included `render.yaml` Blueprint.
+  It builds the React client and serves it from the Express backend at the same
+  origin, so `/api` works without a separate frontend URL or proxy. Set the
+  MongoDB connection when prompted; the generated JWT secret must remain stable
+  across deploys. Render supplies `RENDER_EXTERNAL_URL`, which NexProbe uses for
+  password-reset links and CORS unless `CLIENT_URL` is explicitly set.
+- Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`,
+  `SMTP_PASSWORD` and `SMTP_FROM` on that service to send reset emails. The
+  backend health endpoint is `/api/health`; password reset is
+  `/api/auth/forgot-password`. A static frontend alone cannot serve these routes.
 - On the **frontend** service (for example, a Render Static Site), set
   `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` and
   `VITE_FIREBASE_PROJECT_ID` in the Render environment. These are public Firebase

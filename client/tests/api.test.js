@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apiErrorMessage, createApiClient, disableTwoFactor, enableTwoFactor, firebaseLogin, getCurrentUser, getDashboard, getHealth, isFirebaseProxyFailure, loginAccount, registerAccount, setAccessToken, setupTwoFactor, verifyTwoFactor } from '../src/services/api.js';
+import { apiErrorMessage, createApiClient, disableTwoFactor, enableTwoFactor, firebaseLogin, forgotPassword, getCurrentUser, getDashboard, getHealth, isFirebaseProxyFailure, loginAccount, registerAccount, resetPassword, setAccessToken, setupTwoFactor, verifyTwoFactor } from '../src/services/api.js';
 import { validateAuth } from '../src/utils/authValidation.js';
 import { formatDay, formatTimestamp, initials, statusLabel, statusTone } from '../src/utils/dashboard.js';
 import { firebaseConfigured, firebaseConfigurationMessage, firebaseErrorMessage } from '../src/services/firebase.js';
@@ -123,4 +123,19 @@ test('two-factor endpoints send only setup passwords, verification codes and cha
     ['/auth/two-factor/disable', { code: '654321' }, 'Bearer access'],
     ['/auth/two-factor/verify', { challenge: 'challenge', code: '123456' }, undefined],
   ]);
+});
+
+test('password reset tolerates hosted cold starts and identifies a missing API proxy', async () => {
+  const client = createApiClient();
+  const calls = [];
+  client.defaults.adapter = async (config) => {
+    calls.push(config);
+    return { data: { success: true, data: {} }, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  await forgotPassword('user@example.test', client);
+  await resetPassword('token', 'new-password', client);
+  assert.deepEqual(calls.map(({ url, timeout }) => [url, timeout]), [['/auth/forgot-password', 60000], ['/auth/reset-password', 60000]]);
+  assert.match(apiErrorMessage({ request: {}, response: { status: 404, data: '<!doctype html><html></html>' } }), /VITE_API_URL/);
+  assert.match(apiErrorMessage({ request: {} }), /CLIENT_URL/);
+  assert.equal(apiErrorMessage({ request: {}, response: { status: 503, data: { message: 'Email is not configured.' } } }), 'Email is not configured.');
 });

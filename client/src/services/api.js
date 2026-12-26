@@ -63,12 +63,12 @@ export async function firebaseStatus(client = api) {
 }
 
 export async function forgotPassword(email, client = api) {
-  const response = await client.post('/auth/forgot-password', { email });
+  const response = await client.post('/auth/forgot-password', { email }, { timeout: 60000 });
   return response.data;
 }
 
 export async function resetPassword(token, password, client = api) {
-  const response = await client.post('/auth/reset-password', { token, password });
+  const response = await client.post('/auth/reset-password', { token, password }, { timeout: 60000 });
   return response.data;
 }
 
@@ -111,5 +111,9 @@ export async function unlinkFirebase(client = api) {
 }
 
 export function apiErrorMessage(error, fallback = 'Something went wrong. Please try again.') {
-  return error.response?.data?.message || (error.request ? 'Cannot reach the NexProbe API. Check that the backend is running and try again.' : fallback);
+  const response = error.response;
+  if (response?.data?.message) return response.data.message;
+  if (response?.status === 404 && typeof response.data === 'string' && /<!doctype html|<html/i.test(response.data)) return 'The NexProbe API was not found. Configure VITE_API_URL to the backend /api URL and redeploy the frontend, or use the same-origin deployment.';
+  if (error.request) return 'Cannot reach the NexProbe API. Check that the backend is running and try again. If it is hosted separately, check VITE_API_URL and the backend CLIENT_URL.';
+  return fallback;
 }
