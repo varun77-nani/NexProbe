@@ -126,6 +126,12 @@ function ResponseViewer({ response, loading }) {
         </div>
       </div>
 
+      {response.bodyValidation?.valid === false && (
+        <p className="form-error response-warning" role="alert">
+          {response.bodyValidation.message || `Response body is not valid ${response.bodyValidation.format || 'data'}. The raw body is shown below.`}
+        </p>
+      )}
+
       {tab === 'pretty' || tab === 'raw' ? (
         <>
           {actionError && <p role="alert" className="form-error">{actionError}</p>}

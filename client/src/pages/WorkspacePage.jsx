@@ -56,7 +56,7 @@ export default function WorkspacePage() {
 
   // Environment management
   const [environments, setEnvironments] = useState([]);
-  const [environmentId, setEnvironmentId] = useState('');
+  const [environmentId, setEnvironmentId] = useState(() => location.state?.request?.environmentId || '');
 
   // Performance testing
   const [iterations, setIterations] = useState(10);
@@ -86,6 +86,7 @@ export default function WorkspacePage() {
 
     setTabs((items) => [...items, tab]);
     setActive(tab.id);
+    setEnvironmentId(location.state.request.environmentId || '');
   }, [location.key]);
 
   function addTab(request = {}) {

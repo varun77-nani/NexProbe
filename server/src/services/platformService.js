@@ -75,10 +75,15 @@ function bodyValue(body) {
     return { body: typeof body.raw === 'string' ? body.raw : '', bodyType: language === 'json' ? 'json' : language === 'xml' ? 'xml' : 'raw' };
   }
   if (body.mode === 'urlencoded') return { body: body.urlencoded?.filter((entry) => entry && entry.disabled !== true).map((entry) => ({ key: text(entry.key, 'Body key', 200), value: String(entry.value ?? '') })) || [], bodyType: 'form-urlencoded' };
-  if (body.mode === 'formdata') return { body: body.formdata?.filter((entry) => entry && entry.disabled !== true).map((entry) => {
+  if (body.mode === 'formdata') return { body: body.formdata?.filter((entry) => entry && entry.disabled !== true).flatMap((entry) => {
     const key = text(entry.key, 'Body key', 200);
-    if (entry.type === 'file') invalid('File bodies cannot be imported without file contents.');
-    return { key, value: String(entry.value ?? '') };
+    if (entry.type !== 'file') return [{ key, value: String(entry.value ?? '') }];
+    const sources = entry.src === undefined ? [null] : Array.isArray(entry.src) ? entry.src : [entry.src];
+    if (sources.some((source) => source !== null && typeof source !== 'string')) invalid('Postman file sources must be paths or null.');
+    return (sources.length ? sources : [null]).map((source) => {
+      const name = typeof source === 'string' ? source.split(/[\\/]/).filter(Boolean).pop() || '' : '';
+      return { key, value: { file: { name, type: typeof entry.contentType === 'string' ? entry.contentType : 'application/octet-stream', data: '', missing: true } } };
+    });
   }) || [], bodyType: 'form-data' };
   if (body.mode === 'none') return { body: '', bodyType: 'json' };
   invalid('Unsupported request body format.');
@@ -87,7 +92,15 @@ function exportBody(request) {
   if (request.body === undefined || request.body === null || request.body === '') return undefined;
   if (request.bodyType === 'form-urlencoded' || request.bodyType === 'form-data') {
     const entries = Array.isArray(request.body) ? request.body : pairs(request.body);
-    return request.bodyType === 'form-data' ? { mode: 'formdata', formdata: entries } : { mode: 'urlencoded', urlencoded: entries };
+    if (request.bodyType === 'form-data') return {
+      mode: 'formdata',
+      formdata: entries.map((entry) => {
+        const file = entry.value && typeof entry.value === 'object' && entry.value.file;
+        if (file) return { key: entry.key, type: 'file', src: file.name || null, contentType: file.type || undefined };
+        return { key: entry.key, type: 'text', value: String(entry.value ?? '') };
+      }),
+    };
+    return { mode: 'urlencoded', urlencoded: entries };
   }
   if (request.bodyType && !bodyTypes.has(request.bodyType)) invalid('Unsupported request body format.');
   return { mode: 'raw', raw: typeof request.body === 'string' ? request.body : JSON.stringify(request.body), options: { raw: { language: request.bodyType === 'json' ? 'json' : request.bodyType === 'xml' ? 'xml' : 'text' } } };
@@ -233,6 +246,155 @@ export function generateDocumentation(collection, requests = []) {
     }
   }
   return lines.join('\n').trimEnd() + '\n';
+}
+
+function sampleSchema(value, depth = 0) {
+  if (value === null) return { type: 'string', nullable: true };
+  if (Array.isArray(value)) return { type: 'array', items: value.length && depth < 8 ? sampleSchema(value[0], depth + 1) : {} };
+  if (typeof value === 'object') {
+    if (depth >= 8) return { type: 'object' };
+    const properties = Object.fromEntries(Object.entries(value).slice(0, 100).map(([key, item]) => [key, sampleSchema(item, depth + 1)]));
+    return { type: 'object', properties };
+  }
+  if (typeof value === 'boolean') return { type: 'boolean' };
+  if (typeof value === 'number') return { type: Number.isInteger(value) ? 'integer' : 'number' };
+  return { type: 'string' };
+}
+
+function openApiBody(request) {
+  const body = request.body;
+  if (body === undefined || body === null || body === '' || Array.isArray(body) && !body.length) return undefined;
+  const type = request.bodyType || 'json';
+  if (type === 'json') {
+    let value = body;
+    if (typeof body === 'string') {
+      try { value = JSON.parse(body); } catch { return { 'application/json': { schema: { type: 'string' } } }; }
+    }
+    return { 'application/json': { schema: sampleSchema(value) } };
+  }
+  if (type === 'xml') return { 'application/xml': { schema: { type: 'string' } } };
+  if (type === 'raw') return { 'text/plain': { schema: { type: 'string' } } };
+  if (type === 'form-urlencoded' || type === 'form-data') {
+    const entries = Array.isArray(body) ? body : Object.entries(body).map(([key, value]) => ({ key, value }));
+    const properties = {};
+    for (const entry of entries) {
+      if (!entry || typeof entry.key !== 'string' || !entry.key) invalid('Form body keys must be text.');
+      const file = type === 'form-data' && entry.value && typeof entry.value === 'object' && entry.value.file;
+      properties[entry.key] = file ? { type: 'string', format: 'binary' } : { type: 'string' };
+    }
+    const mediaType = type === 'form-data' ? 'multipart/form-data' : 'application/x-www-form-urlencoded';
+    return { [mediaType]: { schema: { type: 'object', properties } } };
+  }
+  invalid('Unsupported request body format.');
+}
+
+export function generateOpenApi(collection, requests = []) {
+  if (!collection || typeof collection !== 'object' || !Array.isArray(requests)) invalid('A collection and request array are required.');
+  const document = {
+    openapi: '3.0.3',
+    info: {
+      title: text(collection.name, 'Collection name', 100),
+      version: typeof collection.version === 'string' && collection.version.trim() ? text(collection.version, 'API version', 100) : '1.0.0',
+      ...(collection.description && { description: description(collection.description) }),
+    },
+    paths: {},
+    components: { securitySchemes: {} },
+  };
+  const folderMap = new Map((collection.folders || []).map((folder) => [String(folder._id || folder.id), folder]));
+  const serverUrls = new Set();
+  const tagNames = new Set();
+  const securityByKey = new Map();
+  const operationIds = new Set();
+
+  function folderPath(id, seen = new Set()) {
+    if (!id) return [];
+    const key = String(id);
+    if (!folderMap.has(key)) invalid('Request folder not found.');
+    if (seen.has(key)) invalid('Folders cannot contain cycles.');
+    seen.add(key);
+    const folder = folderMap.get(key);
+    return [...folderPath(folder.parentId, seen), folder.name];
+  }
+
+  function securityFor(authentication) {
+    if (!authentication?.type || authentication.type === 'none') return undefined;
+    let key;
+    let scheme;
+    if (authentication.type === 'bearer') {
+      key = 'bearer';
+      scheme = { type: 'http', scheme: 'bearer' };
+    } else if (authentication.type === 'basic') {
+      key = 'basic';
+      scheme = { type: 'http', scheme: 'basic' };
+    } else if (authentication.type === 'api-key') {
+      const location = authentication.apiKeyLocation === 'query' ? 'query' : 'header';
+      const name = text(authentication.apiKeyName, 'API key name', 200);
+      key = `api-key:${location}:${name.toLowerCase()}`;
+      scheme = { type: 'apiKey', in: location, name };
+    } else invalid('Unsupported authentication type.');
+    if (!securityByKey.has(key)) {
+      const base = key === 'bearer' ? 'bearerAuth' : key === 'basic' ? 'basicAuth' : `apiKey_${scheme.in}_${scheme.name}`.replace(/[^A-Za-z0-9._-]/g, '_');
+      let id = /^[A-Za-z]/.test(base) ? base : `auth_${base}`;
+      let suffix = 2;
+      while (document.components.securitySchemes[id] && JSON.stringify(document.components.securitySchemes[id]) !== JSON.stringify(scheme)) id = `${base}_${suffix++}`;
+      document.components.securitySchemes[id] = scheme;
+      securityByKey.set(key, id);
+    }
+    return [{ [securityByKey.get(key)]: [] }];
+  }
+
+  for (const request of requests) {
+    if (!request || typeof request !== 'object') invalid('Invalid request.');
+    const method = String(request.method || 'GET').toLowerCase();
+    if (!methods.has(method.toUpperCase())) invalid('Unsupported HTTP method.');
+    let url;
+    try { url = new URL(urlValue(request.url)); } catch { invalid('OpenAPI export requires concrete HTTP or HTTPS request URLs.'); }
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) invalid('OpenAPI export requires concrete HTTP or HTTPS request URLs without embedded credentials.');
+    serverUrls.add(url.origin);
+    const path = url.pathname.replace(/%7B([\w.-]+)%7D/gi, '{$1}').replace(/:([A-Za-z_][\w.-]*)/g, '{$1}') || '/';
+    const pathItem = document.paths[path] || (document.paths[path] = {});
+
+    const authentication = request.authentication || {};
+    const parameters = [];
+    const pathNames = [...new Set([...path.matchAll(/\{([^{}]+)\}/g)].map((match) => match[1]))];
+    for (const name of pathNames) parameters.push({ name, in: 'path', required: true, schema: { type: 'string' } });
+    const queryFields = Object.fromEntries([...url.searchParams.keys()].map((key) => [key, '']));
+    Object.assign(queryFields, keyValue(request.params, 'Parameters'));
+    if (authentication.apiKeyLocation === 'query' && authentication.apiKeyName) delete queryFields[authentication.apiKeyName];
+    for (const name of Object.keys(safeFields(queryFields))) parameters.push({ name, in: 'query', required: false, schema: { type: 'string' } });
+    for (const name of Object.keys(safeFields(keyValue(request.headers, 'Headers'), authentication))) parameters.push({ name, in: 'header', required: false, schema: { type: 'string' } });
+
+    const operationIdBase = text(request.name, 'Request name', 200).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'request';
+    let operationId = operationIdBase;
+    let suffix = 2;
+    while (operationIds.has(operationId)) operationId = `${operationIdBase}_${suffix++}`;
+    operationIds.add(operationId);
+    const folders = folderPath(request.folderId);
+    const tag = folders.join(' / ');
+    if (tag) tagNames.add(tag);
+    const requestBody = openApiBody(request);
+    const security = securityFor(authentication);
+    const operation = {
+      operationId,
+      summary: text(request.name, 'Request name', 200),
+      ...(request.description && { description: description(request.description, 5000) }),
+      ...(tag && { tags: [tag] }),
+      ...(parameters.length && { parameters }),
+      ...(requestBody && { requestBody: { required: true, content: requestBody } }),
+      ...(security && { security }),
+      servers: [{ url: url.origin }],
+      responses: { default: { description: 'Response from this API operation.' } },
+    };
+    if (pathItem[method]) {
+      const alternatives = pathItem[method]['x-nexprobe-alternatives'] || [];
+      alternatives.push(operation);
+      pathItem[method]['x-nexprobe-alternatives'] = alternatives;
+    } else pathItem[method] = operation;
+  }
+  if (serverUrls.size) document.servers = [...serverUrls].map((url) => ({ url }));
+  if (tagNames.size) document.tags = [...tagNames].map((name) => ({ name }));
+  if (!Object.keys(document.components.securitySchemes).length) delete document.components.securitySchemes;
+  return document;
 }
 
 function safeBody(value) {

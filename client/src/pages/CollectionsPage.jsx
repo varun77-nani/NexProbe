@@ -3,7 +3,7 @@ import { ArrowRight, Braces, ExternalLink, FolderTree, Upload } from 'lucide-rea
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import CollectionTree from '../components/CollectionTree.jsx';
 import { apiErrorMessage } from '../services/api.js';
-import { exportCollection, getCollectionDocumentation, importCollection } from '../services/platformService.js';
+import { exportCollection, exportCollectionOpenApi, getCollectionDocumentation, importCollection } from '../services/platformService.js';
 
 export default function CollectionsPage() {
   const [search] = useSearchParams();
@@ -54,6 +54,19 @@ export default function CollectionsPage() {
     } catch (failure) { setError(apiErrorMessage(failure)); }
   }
 
+  async function downloadOpenApi(collection) {
+    setError('');
+    try {
+      const data = await exportCollectionOpenApi(collection._id);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${collection.name}.openapi.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+  }
+
   async function docs(collection) {
     setError('');
     try {
@@ -69,7 +82,7 @@ export default function CollectionsPage() {
     </header>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="collections-explorer">
-      <CollectionTree page initialCollectionId={collectionId || search.get('selected')} createOnOpen={Boolean(search.get('new'))} refresh={refresh} selectedRequestId={selected?._id} onOpen={setSelected} onNew={(collectionId, folderId) => openWorkspace({ collectionId, folderId })} onRequestChanged={requestChanged} onExport={download} onDocumentation={docs} />
+      <CollectionTree page initialCollectionId={collectionId || search.get('selected')} createOnOpen={Boolean(search.get('new'))} refresh={refresh} selectedRequestId={selected?._id} onOpen={setSelected} onNew={(collectionId, folderId) => openWorkspace({ collectionId, folderId })} onRequestChanged={requestChanged} onExport={download} onOpenApiExport={downloadOpenApi} onDocumentation={docs} />
       <section className="collection-detail" aria-label="Request details">
         {selected ? <div className="collection-detail-content">
           <span className="section-eyebrow">SAVED REQUEST</span>

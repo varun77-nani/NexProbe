@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApiClient } from '../src/services/api.js';
-import { createEnvironment, deleteAdminCollection, deleteEnvironment, exportCollection, getAdminActivity, getAdminCollection, getCollectionDocumentation, importCollection, listAdminCollections, listAdminUsers, listEnvironments, updateAdminUser, updateEnvironment } from '../src/services/platformService.js';
+import { createEnvironment, deleteAdminCollection, deleteEnvironment, exportCollection, exportCollectionOpenApi, getAdminActivity, getAdminCollection, getCollectionDocumentation, importCollection, listAdminCollections, listAdminUsers, listEnvironments, updateAdminUser, updateEnvironment } from '../src/services/platformService.js';
 import { adminCollectionTree } from '../src/utils/adminCollections.js';
 
 function mockClient() {
@@ -44,7 +44,8 @@ test('collection helpers forward import and return export and documentation data
   assert.deepEqual(JSON.parse(calls[0].data), { collection });
   assert.deepEqual(await exportCollection('collection-id', client), { result: '/collections/collection-id/export' });
   assert.deepEqual(await getCollectionDocumentation('collection-id', client), { result: '/collections/collection-id/documentation' });
-  assert.deepEqual(calls.map(({ method, url }) => [method, url]), [['post', '/collections/import'], ['get', '/collections/collection-id/export'], ['get', '/collections/collection-id/documentation']]);
+  await exportCollectionOpenApi('collection-id', client);
+  assert.deepEqual(calls.map(({ method, url }) => [method, url]), [['post', '/collections/import'], ['get', '/collections/collection-id/export'], ['get', '/collections/collection-id/documentation'], ['get', '/collections/collection-id/openapi']]);
 });
 
 test('platform helpers preserve unwrapped API data', async () => {

@@ -95,21 +95,131 @@ export function validateXml(value) {
   if (typeof value !== 'string' || !value.trim().startsWith('<') || !value.trim().endsWith('>')) throw new Error('Request body is not valid XML.');
   const stack = [];
   let roots = 0;
-  const tokens = value.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>/gi, '');
-  for (const match of tokens.matchAll(/<((?:"[^"]*"|'[^']*'|[^'">])+)>|([^<]+)/g)) {
-    if (match[2]) { if (!stack.length && match[2].trim()) throw new Error('Request body is not valid XML.'); continue; }
-    const tag = match[1].trim();
-    if (tag.startsWith('/')) {
-      const name = tag.slice(1).trim();
-      if (stack.pop() !== name) throw new Error('Request body is not valid XML.');
-    } else {
-      const name = tag.match(/^([A-Za-z_][\w.:-]*)/)?.[1];
-      if (!name) throw new Error('Request body is not valid XML.');
-      if (!stack.length && ++roots > 1) throw new Error('Request body is not valid XML.');
-      if (!tag.endsWith('/')) stack.push(name);
+  let doctype = '';
+  let documentRoot = '';
+  const declaredEntities = new Set();
+  const invalid = () => { throw new Error('Request body is not valid XML.'); };
+  const validEntities = (text) => {
+    const remaining = text
+      .replace(/&#(?:\d+|x[\da-f]+);/gi, (entity) => {
+        const code = entity.toLowerCase().startsWith('&#x') ? parseInt(entity.slice(3, -1), 16) : Number(entity.slice(2, -1));
+        return code === 9 || code === 10 || code === 13 || code >= 32 && code <= 0xd7ff || code >= 0xe000 && code <= 0xfffd || code >= 0x10000 && code <= 0x10ffff ? '' : entity;
+      })
+      .replace(/&(?:amp|lt|gt|apos|quot);/gi, '')
+      .replace(/&([A-Za-z_][\w.:-]*);/g, (entity, name) => declaredEntities.has(name) ? '' : entity);
+    if (remaining.includes('&')) invalid();
+  };
+  let index = 0;
+  while (index < value.length) {
+    if (value[index] !== '<') {
+      const end = value.indexOf('<', index);
+      const text = value.slice(index, end === -1 ? value.length : end);
+      if ((!stack.length && text.trim()) || text.includes(']]>')) invalid();
+      validEntities(text);
+      index = end === -1 ? value.length : end;
+      continue;
     }
+    if (value.startsWith('<!--', index)) {
+      const end = value.indexOf('-->', index + 4);
+      if (end === -1 || value.slice(index + 4, end).includes('--')) invalid();
+      index = end + 3;
+      continue;
+    }
+    if (value.startsWith('<![CDATA[', index)) {
+      const end = value.indexOf(']]>', index + 9);
+      if (end === -1 || !stack.length) invalid();
+      index = end + 3;
+      continue;
+    }
+    if (value.startsWith('<?', index)) {
+      const end = value.indexOf('?>', index + 2);
+      if (end === -1) invalid();
+      index = end + 2;
+      continue;
+    }
+    if (/^<!DOCTYPE\b/i.test(value.slice(index))) {
+      if (roots || doctype) invalid();
+      let end = index + 9;
+      let quote = '';
+      let subset = 0;
+      for (; end < value.length; end++) {
+        const char = value[end];
+        if (quote) { if (char === quote) quote = ''; continue; }
+        if (char === '"' || char === "'") { quote = char; continue; }
+        if (char === '[') subset++;
+        else if (char === ']') subset--;
+        else if (char === '>' && subset === 0) break;
+      }
+      if (end === value.length || subset !== 0) invalid();
+      doctype = value.slice(index, end + 1);
+      const declaration = doctype.match(/^<!DOCTYPE\s+([A-Za-z_][\w.:-]*)/i);
+      if (!declaration) invalid();
+      for (const entity of doctype.matchAll(/<!ENTITY\s+(?:%\s+)?([A-Za-z_][\w.:-]*)\s+(?=["'])/gi)) declaredEntities.add(entity[1]);
+      index = end + 1;
+      continue;
+    }
+    if (value.startsWith('<!', index)) invalid();
+
+    let end = index + 1;
+    let quote = '';
+    for (; end < value.length; end++) {
+      const char = value[end];
+      if (quote) { if (char === quote) quote = ''; continue; }
+      if (char === '"' || char === "'") { quote = char; continue; }
+      if (char === '>') break;
+    }
+    if (end === value.length || quote) invalid();
+    const token = value.slice(index + 1, end);
+    if (token.startsWith('/')) {
+      const match = token.match(/^\/([A-Za-z_][\w.:-]*)\s*$/);
+      if (!match || stack.pop() !== match[1]) invalid();
+    } else {
+      const match = token.match(/^([A-Za-z_][\w.:-]*)([\s\S]*)$/);
+      if (!match) invalid();
+      const name = match[1];
+      let attributes = match[2].trim();
+      const selfClosing = attributes.endsWith('/');
+      if (selfClosing) attributes = attributes.slice(0, -1).trim();
+      const seen = new Set();
+      while (attributes) {
+        const attribute = attributes.match(/^([A-Za-z_][\w.:-]*)\s*=\s*(["'])/);
+        if (!attribute || seen.has(attribute[1])) invalid();
+        const quoteChar = attribute[2];
+        const start = attribute[0].length;
+        const close = attributes.indexOf(quoteChar, start);
+        if (close === -1) invalid();
+        const attributeValue = attributes.slice(start, close);
+        if (attributeValue.includes('<')) invalid();
+        validEntities(attributeValue);
+        seen.add(attribute[1]);
+        attributes = attributes.slice(close + 1).trim();
+      }
+      if (!stack.length && ++roots > 1) invalid();
+      if (!selfClosing) stack.push(name);
+      if (!documentRoot) {
+        documentRoot = name;
+        if (doctype && doctype.match(/^<!DOCTYPE\s+([A-Za-z_][\w.:-]*)/i)?.[1] !== name) invalid();
+      }
+    }
+    index = end + 1;
   }
-  if (stack.length || roots !== 1) throw new Error('Request body is not valid XML.');
+  if (stack.length || roots !== 1 || doctype && doctype.match(/^<!DOCTYPE\s+([A-Za-z_][\w.:-]*)/i)?.[1] !== documentRoot) invalid();
+}
+
+export function inspectResponseBody(body, headers = {}) {
+  const contentType = String(Object.entries(headers || {}).find(([key]) => key.toLowerCase() === 'content-type')?.[1] || '').split(';', 1)[0].trim();
+  const raw = typeof body === 'string' ? body : body == null ? '' : JSON.stringify(body);
+  if (/^(?:application|text)\/(?:[^/]+\+)?json$/i.test(contentType)) {
+    if (!raw.trim()) return { format: 'json', valid: true };
+    try { JSON.parse(raw); return { format: 'json', valid: true }; }
+    catch { return { format: 'json', valid: false, message: 'Response declares JSON but its body is malformed JSON.' }; }
+  }
+  if (/^(?:application|text)\/(?:[^/]+\+)?xml$/i.test(contentType)) {
+    if (!raw.trim()) return { format: 'xml', valid: true };
+    try { validateXml(raw); return { format: 'xml', valid: true }; }
+    catch { return { format: 'xml', valid: false, message: 'Response declares XML but its body is malformed XML.' }; }
+  }
+  return null;
 }
 
 export function buildRequest({ method = 'GET', url, headers = {}, params = {}, body = null, bodyType = 'json', authentication = {} }) {
@@ -143,7 +253,7 @@ export function buildRequest({ method = 'GET', url, headers = {}, params = {}, b
         const [key, value] = Array.isArray(entry) ? entry : [entry.key, entry.value];
         if (!key) continue;
         const file = value && typeof value === 'object' && value.file;
-        if (file && (typeof file.data !== 'string' || typeof file.name !== 'string')) throw new Error('Invalid multipart file.');
+        if (file && (file.missing || typeof file.data !== 'string' || typeof file.name !== 'string')) throw new Error('Multipart file is missing. Reattach it before sending this request.');
         const filename = file ? file.name.replace(/["\r\n]/g, '_') : null;
         parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${String(key).replace(/["\r\n]/g, '_')}"${filename ? `; filename="${filename}"` : ''}\r\n${filename ? `Content-Type: ${String(file.type || 'application/octet-stream').replace(/[\r\n]/g, '')}\r\n` : ''}\r\n`));
         parts.push(file ? Buffer.from(file.data, 'base64') : Buffer.from(String(value ?? '')));
