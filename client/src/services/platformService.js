@@ -56,10 +56,6 @@ export async function getCollectionDocumentation(id, client = api) {
   return payload(await client.get(`/collections/${id}/documentation`));
 }
 
-export async function exportCollectionOpenApi(id, client = api) {
-  return payload(await client.get(`/collections/${id}/openapi`));
-}
-
 export const listUsers = listAdminUsers;
 export const updateUser = updateAdminUser;
 export const getActivity = getAdminActivity;

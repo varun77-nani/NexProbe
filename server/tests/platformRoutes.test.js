@@ -30,10 +30,6 @@ test('platform routes are wired, protected and return real API envelopes', async
     assert.equal((await call(`/admin/users/${userId}`, 'PATCH', { role: 'admin' })).status, 200);
     assert.equal((await call(`/collections/${collectionId}/export`)).status, 200);
     assert.equal((await call(`/collections/${collectionId}/documentation`)).status, 200);
-    assert.equal((await call(`/collections/${collectionId}/openapi`, 'GET', undefined, false)).status, 401);
-    const openApi = await call(`/collections/${collectionId}/openapi`);
-    assert.equal(openApi.status, 200);
-    assert.equal((await openApi.json()).data.openapi, '3.0.3');
     const postman = { info: { name: 'Imported', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' }, item: [] };
     assert.equal((await call('/collections/import', 'POST', { collection: postman })).status, 201);
     const performance = await call('/requests/performance', 'POST', { method: 'GET', url: 'https://example.test', iterations: 2, concurrency: 1 });

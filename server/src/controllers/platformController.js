@@ -5,7 +5,7 @@ import { PlatformActivity } from '../models/PlatformActivity.js';
 import { SavedRequest } from '../models/SavedRequest.js';
 import { User } from '../models/User.js';
 import { bodyCredentials, credentials, protect, reveal, safeFields, safeUrl } from '../services/credentialService.js';
-import { environmentFields, exportPostman, generateDocumentation, generateOpenApi, importPostman, publicEnvironment } from '../services/platformService.js';
+import { environmentFields, exportPostman, generateDocumentation, importPostman, publicEnvironment } from '../services/platformService.js';
 import { HttpError } from '../utils/httpError.js';
 
 function identifier(value) {
@@ -198,12 +198,6 @@ export function createPlatformHandlers({ environments = Environment, activities 
       const data = await listRequests(userId, collection._id || collection.id);
       return res.json(result(generateDocumentation(plain(collection), data.map(savedRequest))));
     },
-    async openApi(req, res) {
-      const userId = owner(req);
-      const collection = await collectionFor(userId, param(req, 'collectionId', 'id'));
-      const data = await listRequests(userId, collection._id || collection.id);
-      return res.json(result(generateOpenApi(plain(collection), data.map(savedRequest))));
-    },
     async adminUsers(req, res) {
       admin(req);
       let query = users.find({});
@@ -292,7 +286,6 @@ export const deleteEnvironmentHandler = handlers.deleteEnvironment;
 export const importCollectionHandler = handlers.importCollection;
 export const exportCollectionHandler = handlers.exportCollection;
 export const documentationHandler = handlers.documentation;
-export const openApiHandler = handlers.openApi;
 export const adminUsersHandler = handlers.adminUsers;
 export const adminUpdateUserHandler = handlers.adminUpdateUser;
 export const adminActivityHandler = handlers.adminActivity;

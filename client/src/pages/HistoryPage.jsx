@@ -4,7 +4,6 @@ import { Search, Trash2, Copy } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getRequestHistory } from '../services/requestService.js';
 import { api, apiErrorMessage } from '../services/api.js';
-import { historyRequest } from '../utils/history.js';
 
 function HistoryPage() {
   const [history, setHistory] = useState([]);
@@ -397,7 +396,18 @@ function HistoryPage() {
 
                       <button
                         className="btn"
-                        onClick={() => navigate('/workspace', { state: { request: historyRequest(item) } })}
+                        onClick={() =>
+                          navigate('/workspace', {
+                            state: {
+                              request: {
+                                method: item.method,
+                                url: item.url,
+                                ...(item.request || {}),
+                                name: 'History request'
+                              }
+                            }
+                          })
+                        }
                       >
                         Reopen
                       </button>

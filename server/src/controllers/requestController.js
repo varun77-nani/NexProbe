@@ -2,11 +2,11 @@ import mongoose from 'mongoose';
 import { SavedRequest } from '../models/SavedRequest.js';
 import { Collection } from '../models/Collection.js';
 import { RequestHistory } from '../models/RequestHistory.js';
-import { executeRequest, inspectResponseBody, validateURL } from '../services/requestExecutor.js';
+import { executeRequest, validateURL } from '../services/requestExecutor.js';
 import { HttpError } from '../utils/httpError.js';
 import { assertionsFor, runPerformance, runScript } from '../services/testingService.js';
 import { resolveEnvironment, substitute } from '../services/environmentService.js';
-import { bodyCredentials, credentials, protect, reveal, safeFields, safeUrl } from '../services/credentialService.js';
+import { bodyCredentials, credentials, reveal, safeFields, safeUrl } from '../services/credentialService.js';
 import { recordActivity } from '../services/activityService.js';
 
 const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
@@ -43,17 +43,6 @@ function saved(value) {
   return { ...data, params: plain(data.params), headers: credentials(plain(data.headers), reveal), authentication: credentials(plain(data.authentication), reveal), body: bodyCredentials(data.body, reveal) };
 }
 
-function restorableRequest(config) {
-  return Object.fromEntries(['method', 'url', 'params', 'headers', 'body', 'bodyType', 'authentication', 'assertions', 'script', 'description', 'environmentId'].filter((key) => config[key] !== undefined).map((key) => [key, config[key]]));
-}
-
-function historyRecord(value) {
-  const data = typeof value?.toObject === 'function' ? value.toObject() : value;
-  const encrypted = data.request?.configuration;
-  if (!encrypted) return data;
-  return { ...data, request: JSON.parse(reveal(encrypted)) };
-}
-
 async function collectionFor(userId, collectionId, folderId, collections) {
   if (!collectionId) return null;
   const collection = await collections.findOne({ _id: objectId(collectionId), userId });
@@ -85,14 +74,12 @@ export function createRequestHandlers({ history = RequestHistory, requests = Sav
         result = await run(config, userId);
         if (config.assertions?.length) result = { ...result, assertions: assertionsFor(result, config.assertions) };
         if (config.script) result = { ...result, tests: await runScript(config.script, result) };
-        const bodyValidation = inspectResponseBody(result.body, result.headers);
-        if (bodyValidation) result = { ...result, bodyValidation };
       } catch (error) {
         failure = error;
       }
       await history.create({
         userId, method: config.method, url: safeUrl(config.url), statusCode: result?.status ?? null, responseTime: Date.now() - start, timestamp: new Date(), ...(failure && { error: failure.message.slice(0, 500) }),
-        request: { params: safeFields(config.params), headers: safeFields(config.headers, config.authentication), bodyType: config.bodyType || 'json', configuration: protect(JSON.stringify(restorableRequest(config))) },
+        request: { params: safeFields(config.params), headers: safeFields(config.headers, config.authentication), bodyType: config.bodyType || 'json' },
       });
       if (failure) {
         if (failure instanceof HttpError) throw failure;
@@ -162,7 +149,7 @@ export function createRequestHandlers({ history = RequestHistory, requests = Sav
         if (req.query.to && !Number.isNaN(Date.parse(req.query.to))) filter.timestamp.$lte = new Date(req.query.to);
       }
       const data = await history.find(filter).sort({ timestamp: -1 }).limit(limit);
-      return res.json({ success: true, data: data.map(historyRecord) });
+      return res.json({ success: true, data });
     },
     async clear(req, res) {
       await history.deleteMany({ userId: req.user.id });

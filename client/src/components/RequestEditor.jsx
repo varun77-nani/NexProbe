@@ -56,7 +56,10 @@ function KeyValues({ value, onChange, label, multipart = false }) {
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      update(id, { error: 'File must be 2 MB or smaller.' });
+      update(id, {
+        file: null,
+        error: 'File must be 2 MB or smaller.'
+      });
       return;
     }
 
@@ -68,8 +71,7 @@ function KeyValues({ value, onChange, label, multipart = false }) {
         file: {
           name: file.name,
           type: file.type,
-          data: String(reader.result).split(',')[1],
-          missing: false
+          data: String(reader.result).split(',')[1]
         }
       });
 
@@ -109,11 +111,6 @@ function KeyValues({ value, onChange, label, multipart = false }) {
                 fileChange(row.id, event.target.files[0])
               }
             />
-          )}
-          {multipart && row.file?.missing && (
-            <span className="form-error" role="status">
-              File not included in the Postman collection. Select it again to attach{row.file.name ? `: ${row.file.name}` : '.'}
-            </span>
           )}
 
           <button
@@ -217,7 +214,6 @@ export default function RequestEditor({
   }
 
   const previous = useRef(JSON.stringify(configuration()));
-  const missingFiles = bodyType === 'form-data' && bodyRows.some((row) => row.file?.missing);
 
   useEffect(() => {
     const next = configuration();
@@ -288,14 +284,12 @@ export default function RequestEditor({
 
         <button
           className="btn primary"
-          disabled={loading || !url.trim() || missingFiles}
-          title={missingFiles ? 'Attach imported files before sending this request.' : undefined}
+          disabled={loading || !url.trim()}
           onClick={() => onSave(configuration())}
         >
           {loading ? 'Sending...' : 'Send'}
         </button>
       </div>
-      {missingFiles && <p className="form-error" role="alert">Attach the imported file(s) before sending this request.</p>}
 
       {/* Request configuration tabs */}
       <div

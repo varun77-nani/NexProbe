@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createPlatformHandlers } from '../src/controllers/platformController.js';
 import { Environment } from '../src/models/Environment.js';
 import { PlatformActivity } from '../src/models/PlatformActivity.js';
-import { exportPostman, generateDocumentation, generateOpenApi, importPostman } from '../src/services/platformService.js';
+import { exportPostman, generateDocumentation, importPostman } from '../src/services/platformService.js';
 import { reveal } from '../src/services/credentialService.js';
 
 const userId = '000000000000000000000001';
@@ -48,74 +48,6 @@ test('Postman validates format, methods, folders and rejects unsafe identifiers'
   assert.throws(() => exportPostman({ name: 'bad', folders: [{ _id: 'a', name: 'A', parentId: 'b' }, { _id: 'b', name: 'B', parentId: 'a' }] }, []), /cycles/);
   assert.throws(() => exportPostman({ name: 'bad' }, [{ name: 'bad', method: 'GET', url: 'https://example.test', folderId: 'missing' }]), /folder not found/);
   assert.throws(() => importPostman({ ...postman, item: [{ name: 'Bad', request: { url: 'https://example.test', header: [{ key: '__proto__', value: 'bad' }] } }] }), /valid text/);
-});
-
-test('Postman file fields import as explicit reattachment placeholders and export as v2.1 file entries', () => {
-  const input = structuredClone(postman);
-  input.item[0].request.body = {
-    mode: 'formdata',
-    formdata: [
-      { key: 'upload', type: 'file', src: 'C:\\Users\\Ada\\Desktop\\report.csv', contentType: 'text/csv' },
-      { key: 'attachment', type: 'file', src: ['/tmp/first.bin', '/tmp/second.bin'] },
-      { key: 'note', type: 'text', value: 'sample' },
-    ],
-  };
-  const imported = importPostman(input);
-  assert.deepEqual(imported.requests[0].body.slice(0, 2).map((field) => field.value.file), [
-    { name: 'report.csv', type: 'text/csv', data: '', missing: true },
-    { name: 'first.bin', type: 'application/octet-stream', data: '', missing: true },
-  ]);
-  assert.equal(imported.requests[0].body.length, 4);
-  const exported = exportPostman(imported.collection, imported.requests);
-  const formdata = exported.item.find((item) => item.name === 'Root').request.body.formdata;
-  assert.deepEqual(formdata.slice(0, 2), [
-    { key: 'upload', type: 'file', src: 'report.csv', contentType: 'text/csv' },
-    { key: 'attachment', type: 'file', src: 'first.bin', contentType: 'application/octet-stream' },
-  ]);
-  assert.equal(formdata[2].key, 'attachment');
-  assert.equal(formdata[3].value, 'sample');
-  assert.doesNotMatch(JSON.stringify(exported), /"data"|"missing"/);
-  assert.equal(importPostman(exported).requests.find((request) => request.name === 'Root').body[0].value.file.missing, true);
-});
-
-test('OpenAPI export generates safe OpenAPI 3 paths, parameters, security and body schemas', () => {
-  const collection = { name: 'Example API', description: 'Public endpoints', folders: [{ _id: 'users', name: 'Users' }] };
-  const requests = [
-    {
-      name: 'Get user', method: 'GET', url: 'https://api.example.test/users/:id?page=2&token=query-secret',
-      params: { filter: 'active' }, headers: { Accept: 'application/json', Authorization: 'Bearer header-secret' },
-      authentication: { type: 'bearer', bearer: 'auth-secret' }, folderId: 'users',
-    },
-    {
-      name: 'Create user', method: 'POST', url: 'https://api.example.test/users',
-      bodyType: 'json', body: '{"name":"Ada","password":"body-secret","active":true}',
-      authentication: { type: 'basic', basicUsername: 'user', basicPassword: 'basic-secret' },
-    },
-    {
-      name: 'Upload file', method: 'POST', url: 'https://api.example.test/files',
-      bodyType: 'form-data', body: [{ key: 'document', value: { file: { name: 'private.csv', data: 'file-secret' } } }],
-      authentication: { type: 'api-key', apiKeyName: 'X-API-Key', apiKeyValue: 'key-secret', apiKeyLocation: 'header' },
-    },
-  ];
-  const document = generateOpenApi(collection, requests);
-  assert.equal(document.openapi, '3.0.3');
-  assert.equal(document.paths['/users/{id}'].get.operationId, 'Get_user');
-  assert.deepEqual(document.paths['/users/{id}'].get.parameters.map(({ name, in: location }) => [name, location]), [['id', 'path'], ['page', 'query'], ['filter', 'query'], ['Accept', 'header']]);
-  assert.equal(document.paths['/users/{id}'].get.tags[0], 'Users');
-  assert.deepEqual(document.paths['/users/{id}'].get.security, [{ bearerAuth: [] }]);
-  assert.equal(document.paths['/users'].post.requestBody.content['application/json'].schema.properties.password.type, 'string');
-  assert.equal(document.paths['/files'].post.requestBody.content['multipart/form-data'].schema.properties.document.format, 'binary');
-  const serialized = JSON.stringify(document);
-  for (const secretValue of ['query-secret', 'header-secret', 'auth-secret', 'body-secret', 'basic-secret', 'file-secret', 'key-secret']) assert.equal(serialized.includes(secretValue), false);
-  assert.equal(document.components.securitySchemes['apiKey_header_X-API-Key'].name, 'X-API-Key');
-});
-
-test('OpenAPI export preserves duplicate operations as extensions and rejects unresolved URLs', () => {
-  const request = { name: 'Get', method: 'GET', url: 'https://api.example.test/items' };
-  const document = generateOpenApi({ name: 'API' }, [request, { ...request, name: 'Another' }]);
-  assert.equal(document.paths['/items'].get['x-nexprobe-alternatives'][0].summary, 'Another');
-  assert.equal(document.paths['/items'].get['x-nexprobe-alternatives'][0].operationId, 'Another');
-  assert.throws(() => generateOpenApi({ name: 'API' }, [{ ...request, url: '{{BASE_URL}}/items' }]), /concrete HTTP or HTTPS/);
 });
 
 test('documentation includes collection, folder and request names without exposing secrets', () => {
@@ -175,9 +107,7 @@ test('import/export/documentation only access owned collections and write scoped
   assert.ok(calls.filter(([key]) => key === 'createRequest').every(([, data]) => data.userId === userId && data.collectionId === collectionId));
   assert.equal((await handlers.exportCollection(req({ params: { id: collectionId } }), response())).data.info.name, 'Public API');
   assert.match((await handlers.documentation(req({ params: { id: collectionId } }), response())).data, /Nested request/);
-  assert.equal((await handlers.openApi(req({ params: { id: collectionId } }), response())).data.openapi, '3.0.3');
   await assert.rejects(handlers.exportCollection(req({ user: { id: otherId }, params: { id: collectionId } }), response()), (error) => error.status === 404);
-  await assert.rejects(handlers.openApi(req({ user: { id: otherId }, params: { id: collectionId } }), response()), (error) => error.status === 404);
   assert.ok(calls.filter(([key]) => key === 'findCollection').every(([, query]) => query.userId === userId || query.userId === otherId));
 });
 
