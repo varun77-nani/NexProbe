@@ -12,6 +12,7 @@ import {
   deleteSavedRequestHandler,
   listSavedRequestsHandler,
   getRequestHistoryHandler,
+  getRequestHistoryDetailHandler,
   clearHistoryHandler,
   performanceHandler,
 } from '../controllers/requestController.js';
@@ -64,8 +65,9 @@ export function createApiRouter(getDatabaseStatus, auth, dashboard, { platform =
   router.patch('/requests/:id', protectedRoute, updateSavedRequestHandler);
   router.delete('/requests/:id', protectedRoute, deleteSavedRequestHandler);
   
-  router.get('/history', protectedRoute, getRequestHistoryHandler);
-  router.delete('/history', protectedRoute, clearHistoryHandler);
+  router.get('/history', protectedRoute, requests.history ? requestHandlers.history : getRequestHistoryHandler);
+  router.get('/history/:id', protectedRoute, requests.history ? requestHandlers.historyDetail : getRequestHistoryDetailHandler);
+  router.delete('/history', protectedRoute, requests.history ? requestHandlers.clear : clearHistoryHandler);
   
   router.post('/collections', protectedRoute, createCollectionHandler);
   router.get('/collections', protectedRoute, listCollectionsHandler);

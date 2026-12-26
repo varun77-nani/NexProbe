@@ -13,3 +13,10 @@ test('workspace styling applies at desktop widths and stacks only on smaller scr
   assert.match(css.slice(responsive), /grid-template-columns: 1fr/);
   assert.match(css.slice(workspace, responsive), /grid-template-columns: minmax\(0, 1\.1fr\) minmax\(0, 1fr\)/);
 });
+
+test('mobile navigation and history controls remain usable at narrow widths', async () => {
+  const css = await readFile(new URL('../src/styles/global.css', import.meta.url), 'utf8');
+  assert.match(css, /\.sidebar-backdrop\s*\{[^}]*display: none/);
+  assert.match(css, /@media \(max-width: 768px\)\s*\{\s*\.sidebar-backdrop/);
+  assert.match(css, /\.history-controls > select, \.history-controls > label/);
+});

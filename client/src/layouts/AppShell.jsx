@@ -32,6 +32,13 @@ export default function AppShell({ children }) {
     }
   }, [theme]);
 
+  useEffect(() => {
+    if (!sidebarMobileOpen) return;
+    function close(event) { if (event.key === 'Escape') setSidebarMobileOpen(false); }
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [sidebarMobileOpen]);
+
   function toggleTheme() {
     setTheme(theme === 'dark' ? 'light' : 'dark');
   }
@@ -67,6 +74,7 @@ export default function AppShell({ children }) {
 
   return (
     <div className="app-layout">
+      {sidebarMobileOpen && <button className="sidebar-backdrop" aria-label="Close navigation" onClick={closeMobileSidebar} />}
       <aside className={`app-sidebar ${sidebarMobileOpen ? 'open' : ''} ${!sidebarOpen ? 'collapsed' : ''}`}>
         <div className="sidebar-header">
           <Brand compact={!sidebarOpen} />

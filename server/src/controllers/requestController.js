@@ -2,11 +2,11 @@ import mongoose from 'mongoose';
 import { SavedRequest } from '../models/SavedRequest.js';
 import { Collection } from '../models/Collection.js';
 import { RequestHistory } from '../models/RequestHistory.js';
-import { executeRequest, validateURL } from '../services/requestExecutor.js';
+import { executeRequest, inspectResponseBody, validateURL } from '../services/requestExecutor.js';
 import { HttpError } from '../utils/httpError.js';
 import { assertionsFor, runPerformance, runScript } from '../services/testingService.js';
 import { resolveEnvironment, substitute } from '../services/environmentService.js';
-import { bodyCredentials, credentials, reveal, safeFields, safeUrl } from '../services/credentialService.js';
+import { bodyCredentials, credentials, protect, reveal, safeFields, safeUrl } from '../services/credentialService.js';
 import { recordActivity } from '../services/activityService.js';
 
 const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
@@ -43,6 +43,35 @@ function saved(value) {
   return { ...data, params: plain(data.params), headers: credentials(plain(data.headers), reveal), authentication: credentials(plain(data.authentication), reveal), body: bodyCredentials(data.body, reveal) };
 }
 
+function restorableRequest(config) {
+  return Object.fromEntries(['method', 'url', 'params', 'headers', 'body', 'bodyType', 'authentication', 'assertions', 'script', 'description', 'environmentId'].filter((key) => config[key] !== undefined).map((key) => [key, config[key]]));
+}
+
+function historyRecord(value, configuration = true) {
+  const data = typeof value?.toObject === 'function' ? value.toObject() : value;
+  if (!data) return data;
+  const { configuration: encrypted, ...safe } = data.request || {};
+  if (!encrypted) return { ...data, ...(data.request && { request: safe }), restorable: false };
+  if (!configuration) return { ...data, request: safe, restorable: true };
+  try { return { ...data, request: JSON.parse(reveal(encrypted)), restorable: true }; }
+  catch { return { ...data, request: safe, restorable: true, restorationUnavailable: true }; }
+}
+
+function historySafeFields(value, auth = {}, location) {
+  const fields = safeFields(value, auth);
+  if (auth.apiKeyLocation === location && auth.apiKeyName) {
+    for (const key of Object.keys(fields)) if (key.toLowerCase() === auth.apiKeyName.toLowerCase()) delete fields[key];
+  }
+  return fields;
+}
+
+function historySafeUrl(value, auth = {}) {
+  const url = safeUrl(value);
+  if (auth.apiKeyLocation !== 'query' || !auth.apiKeyName) return url;
+  try { const target = new URL(url); target.searchParams.delete(auth.apiKeyName); return target.toString(); }
+  catch { return url.replace(/([?&])([^=&]+)=([^&#]*)/g, (all, separator, key, item) => key.toLowerCase() === auth.apiKeyName.toLowerCase() ? `${separator}${key}=[redacted]` : all); }
+}
+
 async function collectionFor(userId, collectionId, folderId, collections) {
   if (!collectionId) return null;
   const collection = await collections.findOne({ _id: objectId(collectionId), userId });
@@ -74,12 +103,14 @@ export function createRequestHandlers({ history = RequestHistory, requests = Sav
         result = await run(config, userId);
         if (config.assertions?.length) result = { ...result, assertions: assertionsFor(result, config.assertions) };
         if (config.script) result = { ...result, tests: await runScript(config.script, result) };
+        const bodyValidation = inspectResponseBody(result.body, result.headers);
+        if (bodyValidation) result = { ...result, bodyValidation };
       } catch (error) {
         failure = error;
       }
       await history.create({
-        userId, method: config.method, url: safeUrl(config.url), statusCode: result?.status ?? null, responseTime: Date.now() - start, timestamp: new Date(), ...(failure && { error: failure.message.slice(0, 500) }),
-        request: { params: safeFields(config.params), headers: safeFields(config.headers, config.authentication), bodyType: config.bodyType || 'json' },
+        userId, method: config.method, url: historySafeUrl(config.url, config.authentication), statusCode: result?.status ?? null, responseTime: Date.now() - start, timestamp: new Date(), ...(failure && { error: failure.message.slice(0, 500) }),
+        request: { params: historySafeFields(config.params, config.authentication, 'query'), headers: historySafeFields(config.headers, config.authentication, 'header'), bodyType: config.bodyType || 'json', configuration: protect(JSON.stringify(restorableRequest(config))) },
       });
       if (failure) {
         if (failure instanceof HttpError) throw failure;
@@ -138,18 +169,32 @@ export function createRequestHandlers({ history = RequestHistory, requests = Sav
     async history(req, res) {
       const limit = Number(req.query.limit ?? 50);
       if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, 'History limit must be between 1 and 200.');
+      if (req.query.sort && !['newest', 'oldest'].includes(req.query.sort)) throw new HttpError(400, 'History sort must be newest or oldest.');
       const filter = { userId: req.user.id };
-      if (req.query.method) filter.method = String(req.query.method).toUpperCase();
+      if (req.query.method) {
+        const method = String(req.query.method).toUpperCase();
+        if (!methods.has(method)) throw new HttpError(400, 'Unsupported history method.');
+        filter.method = method;
+      }
       if (req.query.status === 'success') filter.statusCode = { $gte: 200, $lt: 400 };
       if (req.query.status === 'error') filter.$or = [{ statusCode: null }, { statusCode: { $gte: 400 } }];
       if (req.query.search) filter.url = { $regex: String(req.query.search).slice(0, 200).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
       if (req.query.from || req.query.to) {
         filter.timestamp = {};
         if (req.query.from && !Number.isNaN(Date.parse(req.query.from))) filter.timestamp.$gte = new Date(req.query.from);
-        if (req.query.to && !Number.isNaN(Date.parse(req.query.to))) filter.timestamp.$lte = new Date(req.query.to);
+        if (req.query.to && !Number.isNaN(Date.parse(req.query.to))) {
+          const end = new Date(req.query.to);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) end.setUTCHours(23, 59, 59, 999);
+          filter.timestamp.$lte = end;
+        }
       }
-      const data = await history.find(filter).sort({ timestamp: -1 }).limit(limit);
-      return res.json({ success: true, data });
+      const data = await history.find(filter).sort({ timestamp: req.query.sort === 'oldest' ? 1 : -1 }).limit(limit);
+      return res.json({ success: true, data: data.map((item) => historyRecord(item, req.query.configuration !== 'false')) });
+    },
+    async historyDetail(req, res) {
+      const data = await history.findOne({ _id: objectId(req.params.id), userId: req.user.id });
+      if (!data) throw new HttpError(404, 'History entry not found.');
+      return res.json({ success: true, data: historyRecord(data) });
     },
     async clear(req, res) {
       await history.deleteMany({ userId: req.user.id });
@@ -166,5 +211,6 @@ export const updateSavedRequestHandler = handlers.update;
 export const deleteSavedRequestHandler = handlers.remove;
 export const listSavedRequestsHandler = handlers.list;
 export const getRequestHistoryHandler = handlers.history;
+export const getRequestHistoryDetailHandler = handlers.historyDetail;
 export const clearHistoryHandler = handlers.clear;
 export const performanceHandler = handlers.performance;

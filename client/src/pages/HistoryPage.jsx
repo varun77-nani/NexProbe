@@ -1,9 +1,10 @@
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Search, Trash2, Copy } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { getRequestHistory } from '../services/requestService.js';
+import { getRequestHistory, getRequestHistoryDetail } from '../services/requestService.js';
 import { api, apiErrorMessage } from '../services/api.js';
+import { historyRequest } from '../utils/history.js';
 
 function HistoryPage() {
   const [history, setHistory] = useState([]);
@@ -18,18 +19,25 @@ function HistoryPage() {
   const [to, setTo] = useState('');
 
   const [error, setError] = useState('');
+  const [reopening, setReopening] = useState('');
+  const historyLoad = useRef(0);
   const navigate = useNavigate();
 
   useEffect(() => {
-    loadHistory();
-  }, [method, filterStatus, from, to]);
+    const timer = setTimeout(loadHistory, 200);
+    return () => { clearTimeout(timer); historyLoad.current++; };
+  }, [method, filterStatus, from, to, sort, searchTerm]);
 
   const loadHistory = async () => {
+    const sequence = ++historyLoad.current;
     try {
       setLoading(true);
       setError('');
 
       const response = await getRequestHistory(100, {
+        configuration: false,
+        sort,
+        ...(searchTerm.trim() && { search: searchTerm.trim() }),
         ...(method && { method }),
         ...(filterStatus !== 'all' && {
           status: filterStatus
@@ -38,11 +46,11 @@ function HistoryPage() {
         ...(to && { to })
       });
 
-      setHistory(response || []);
+      if (sequence === historyLoad.current) setHistory(response || []);
     } catch (err) {
-      setError(apiErrorMessage(err));
+      if (sequence === historyLoad.current) setError(apiErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (sequence === historyLoad.current) setLoading(false);
     }
   };
 
@@ -72,6 +80,18 @@ function HistoryPage() {
       setError('Unable to copy the URL.');
     }
   };
+
+  async function reopen(item) {
+    setError('');
+    if (!item._id || item.restorable === false) { navigate('/workspace', { state: { request: historyRequest(item) } }); return; }
+    setReopening(item._id);
+    try {
+      const detail = await getRequestHistoryDetail(item._id);
+      if (detail.restorationUnavailable) setError('The saved credentials could not be restored. Reopen this entry with the available safe fields, or re-enter your credentials.');
+      navigate('/workspace', { state: { request: historyRequest(detail), ...(detail.restorationUnavailable && { warning: 'Some saved credentials could not be restored. Re-enter them before sending this request.' }) } });
+    } catch (failure) { setError(apiErrorMessage(failure)); }
+    finally { setReopening(''); }
+  }
 
   const filteredHistory = history
     .filter((item) => {
@@ -104,17 +124,6 @@ function HistoryPage() {
         ? dateA - dateB
         : dateB - dateA;
     });
-
-  if (loading) {
-    return (
-      <div className="page">
-        <div className="empty-state">
-          <div className="loader" />
-          <h3>Loading history...</h3>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="page history-page">
@@ -222,7 +231,7 @@ function HistoryPage() {
         </select>
       </div>
 
-      {filteredHistory.length === 0 ? (
+      {loading ? <div className="empty-state"><div className="loader" /><h3>Loading history...</h3></div> : filteredHistory.length === 0 ? (
         <div className="empty-state">
 
           <svg
@@ -324,20 +333,10 @@ function HistoryPage() {
 
                       <button
                         className="btn"
-                        onClick={() =>
-                          navigate('/workspace', {
-                            state: {
-                              request: {
-                                method: item.method,
-                                url: item.url,
-                                ...(item.request || {}),
-                                name: 'History request'
-                              }
-                            }
-                          })
-                        }
+                        disabled={Boolean(reopening)}
+                        onClick={() => reopen(item)}
                       >
-                        Reopen
+                        {reopening === item._id ? 'Opening...' : 'Reopen'}
                       </button>
                     </div>
                   </td>

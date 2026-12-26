@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Copy, Download, Search } from 'lucide-react';
+import { responseFormat } from '../utils/response.js';
 
 function ResponseViewer({ response, loading }) {
   const [tab, setTab] = useState('pretty');
@@ -44,26 +45,10 @@ function ResponseViewer({ response, loading }) {
   const { status, headers = {}, body = '', time = 0, size = 0 } = response;
   const statusClass = status >= 200 && status < 400 ? 'success' : status >= 400 ? 'error' : 'info';
   
-  let parsedBody = body;
-  let isJSON = typeof body === 'object' && body !== null;
-  try {
-    if (typeof body === 'string' && body) {
-      parsedBody = JSON.parse(body);
-      isJSON = true;
-    }
-  } catch (e) {
-    isJSON = false;
-  }
-
-  const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
-  const displayBody =
-    tab === 'raw'
-      ? rawBody
-      : isJSON
-        ? JSON.stringify(parsedBody, null, 2)
-        : /xml/i.test(headers['content-type'] || '')
-          ? formatXml(rawBody)
-          : rawBody;
+  const rawBody = typeof body === 'string' ? body : body == null ? '' : JSON.stringify(body);
+  const formatted = responseFormat(body, headers, response.bodyValidation);
+  const isJSON = formatted.format === 'json' && formatted.valid !== false;
+  const displayBody = tab === 'raw' ? rawBody : formatted.text;
   let filteredBody = displayBody;
   if (searchTerm) {
     const lines = displayBody.split('\n');
@@ -126,6 +111,12 @@ function ResponseViewer({ response, loading }) {
         </div>
       </div>
 
+      {formatted.valid === false && (
+        <p className="form-error response-warning" role="alert">
+          {formatted.message || `Response body is not valid ${formatted.format || 'data'}. The raw body is shown below.`}
+        </p>
+      )}
+
       {tab === 'pretty' || tab === 'raw' ? (
         <>
           {actionError && <p role="alert" className="form-error">{actionError}</p>}
@@ -174,23 +165,6 @@ function ResponseViewer({ response, loading }) {
       )}
     </div>
   );
-}
-
-function formatXml(text) {
-  if (!text?.trim().startsWith('<')) return text;
-  const document = new DOMParser().parseFromString(text, 'application/xml');
-  if (document.querySelector('parsererror')) return text;
-  const serializer = new XMLSerializer();
-  function render(node, depth) {
-    const prefix = '  '.repeat(depth);
-    if (node.nodeType !== Node.ELEMENT_NODE) return prefix + serializer.serializeToString(node);
-    const children = [...node.childNodes];
-    if (!children.some((child) => child.nodeType === Node.ELEMENT_NODE) || children.some((child) => child.nodeType === Node.TEXT_NODE && child.textContent.trim())) return prefix + serializer.serializeToString(node);
-    const serialized = serializer.serializeToString(node.cloneNode(false));
-    const open = serialized.replace(/\s*\/>$/, '>');
-    return `${prefix}${open}\n${children.filter((child) => child.nodeType !== Node.TEXT_NODE || child.textContent.trim()).map((child) => render(child, depth + 1)).join('\n')}\n${prefix}</${node.nodeName}>`;
-  }
-  return [...document.childNodes].map((node) => render(node, 0)).join('\n');
 }
 
 function JsonTokens({ text }) {

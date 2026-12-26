@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { api } from '../src/services/api.js';
-import { duplicateSavedRequest, executeRequest, getRequestHistory, listSavedRequests, updateSavedRequest } from '../src/services/requestService.js';
+import { duplicateSavedRequest, executeRequest, getRequestHistory, getRequestHistoryDetail, listSavedRequests, updateSavedRequest } from '../src/services/requestService.js';
 
 test('workspace service forwards all configuration and unwraps API envelopes', async () => {
   const original = api.defaults.adapter;
@@ -54,5 +54,17 @@ test('duplicating a collection request preserves assertions, test scripts and do
     assert.deepEqual(payload.assertions, request.assertions);
     assert.equal(payload.script, request.script);
     assert.equal(payload.description, request.description);
+  } finally { api.defaults.adapter = original; }
+});
+
+test('history detail requests are owner-scoped and list requests can omit credentials', async () => {
+  const original = api.defaults.adapter;
+  const calls = [];
+  api.defaults.adapter = async (config) => { calls.push(config); return { data: { success: true, data: {} }, status: 200, statusText: 'OK', headers: {}, config }; };
+  try {
+    await getRequestHistory(20, { configuration: false });
+    await getRequestHistoryDetail('entry/id');
+    assert.deepEqual(calls[0].params, { limit: 20, configuration: false });
+    assert.equal(calls[1].url, '/history/entry%2Fid');
   } finally { api.defaults.adapter = original; }
 });

@@ -1,12 +1,20 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { formatJson as formatJsonBody, formatXml } from '../utils/response.js';
 
 const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const authTypes = ['none', 'bearer', 'basic', 'api-key'];
 const bodyTypes = ['json', 'xml', 'raw', 'form-urlencoded', 'form-data'];
 
 function rows(value) {
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed) || parsed && typeof parsed === 'object') return rows(parsed);
+    } catch { /* URL-encoded values are handled below. */ }
+    return [...new URLSearchParams(value)].map(([key, item]) => ({ id: crypto.randomUUID(), key, value: item, file: null }));
+  }
   if (Array.isArray(value)) {
     return value.map((item) => ({
       id: crypto.randomUUID(),
@@ -193,7 +201,7 @@ export default function RequestEditor({
     initialValue.description || ''
   );
 
-  const [jsonMessage, setJsonMessage] = useState('');
+  const [bodyMessage, setBodyMessage] = useState('');
   const [activeTab, setActiveTab] = useState('params');
 
   function configuration() {
@@ -254,12 +262,15 @@ export default function RequestEditor({
   }
 
   function formatJson() {
-    try {
-      setBody(JSON.stringify(JSON.parse(body), null, 2));
-      setJsonMessage('Valid JSON');
-    } catch (error) {
-      setJsonMessage(`Invalid JSON: ${error.message}`);
-    }
+    const result = formatJsonBody(body);
+    if (result.valid) setBody(result.text);
+    setBodyMessage(result.valid ? 'Valid JSON' : result.message);
+  }
+
+  function formatXmlBody() {
+    const result = formatXml(body);
+    if (result.valid) setBody(result.text);
+    setBodyMessage(result.valid ? 'Valid XML' : result.message);
   }
 
   return (
@@ -374,7 +385,7 @@ export default function RequestEditor({
                   aria-label="Request body"
                   className="body-editor"
                   value={body}
-                  onChange={(event) => setBody(event.target.value)}
+                  onChange={(event) => { setBody(event.target.value); setBodyMessage(''); }}
                   placeholder={
                     bodyType === 'json'
                       ? '{ "key": "value" }'
@@ -390,11 +401,10 @@ export default function RequestEditor({
                       Format / validate JSON
                     </button>
 
-                    {jsonMessage && (
-                      <p role="status">{jsonMessage}</p>
-                    )}
+                    {bodyMessage && <p role="status">{bodyMessage}</p>}
                   </>
                 )}
+                {bodyType === 'xml' && <><button className="btn" onClick={formatXmlBody}>Format / validate XML</button>{bodyMessage && <p role="status">{bodyMessage}</p>}</>}
               </>
             )}
           </>
@@ -549,7 +559,7 @@ export default function RequestEditor({
                 <input
                   aria-label="Expected value"
                   placeholder="Expected value"
-                  value={item.expected || ''}
+                  value={item.expected ?? item.value ?? ''}
                   onChange={(event) =>
                     assertionChange(index, 'expected', event.target.value)
                   }

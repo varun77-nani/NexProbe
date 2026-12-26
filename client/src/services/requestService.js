@@ -62,6 +62,11 @@ export const getRequestHistory = async (limit = 50, filters = {}) => {
   return response.data.data;
 };
 
+export const getRequestHistoryDetail = async (id) => {
+  const response = await api.get(`/history/${encodeURIComponent(id)}`);
+  return response.data.data;
+};
+
 export const runPerformance = async (request, iterations, concurrency) => {
   const response = await api.post('/requests/performance', { ...request, iterations, concurrency });
   return response.data.data;

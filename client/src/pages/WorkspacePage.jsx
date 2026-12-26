@@ -48,7 +48,7 @@ export default function WorkspacePage() {
   const [collections, setCollections] = useState([]);
   const [collectionId, setCollectionId] = useState('');
   const [folderId, setFolderId] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(location.state?.warning || (location.state?.request?.restorationUnavailable ? 'Some saved credentials could not be restored. Re-enter them before sending this request.' : ''));
 
   // Collection sidebar
   const [treeOpen, setTreeOpen] = useState(true);
@@ -56,7 +56,6 @@ export default function WorkspacePage() {
 
   // Environment management
   const [environments, setEnvironments] = useState([]);
-  const [environmentId, setEnvironmentId] = useState('');
 
   // Performance testing
   const [iterations, setIterations] = useState(10);
@@ -64,6 +63,7 @@ export default function WorkspacePage() {
   const [performance, setPerformance] = useState({});
 
   const current = tabs.find((tab) => tab.id === active);
+  const environmentId = current?.data.environmentId || '';
 
   useEffect(() => {
     api.get('/environments')
@@ -86,13 +86,19 @@ export default function WorkspacePage() {
 
     setTabs((items) => [...items, tab]);
     setActive(tab.id);
+    if (location.state.warning) setError(location.state.warning);
   }, [location.key]);
 
   function addTab(request = {}) {
+    if (!Object.keys(request).length && current?.data.environmentId) request = { environmentId: current.data.environmentId };
     const tab = tabFor(request);
 
     setTabs((items) => [...items, tab]);
     setActive(tab.id);
+  }
+
+  function selectEnvironment(value) {
+    setTabs((items) => items.map((tab) => tab.id === active ? { ...tab, data: { ...tab.data, environmentId: value }, unsaved: true } : tab));
   }
 
   function closeTab(id) {
@@ -246,6 +252,15 @@ export default function WorkspacePage() {
         [id]: false
       }));
     }
+  }
+
+  function downloadPerformance(report) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `nexprobe-performance-${Date.now()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   async function save() {
@@ -427,9 +442,7 @@ export default function WorkspacePage() {
 
                 <select
                   value={environmentId}
-                  onChange={(event) =>
-                    setEnvironmentId(event.target.value)
-                  }
+                  onChange={(event) => selectEnvironment(event.target.value)}
                 >
                   <option value="">No environment</option>
 
@@ -502,7 +515,7 @@ export default function WorkspacePage() {
                     </button>
 
                     {performance[active] && (
-                      <p role="status">
+                      <><p role="status">
                         Runs: {performance[active].iterations}
                         {' • '}
                         Success: {performance[active].successful}
@@ -514,7 +527,7 @@ export default function WorkspacePage() {
                         P95: {performance[active].p95} ms
                         {' • '}
                         P99: {performance[active].p99} ms
-                      </p>
+                      </p><details className="performance-report"><summary>View performance report</summary><p>Minimum: {performance[active].min} ms · Maximum: {performance[active].max} ms · P50: {performance[active].p50} ms</p><ol>{performance[active].results?.map((item, index) => <li key={index}>{item.status ?? 'Failed'} · {item.time} ms{item.error && ` · ${item.error}`}</li>)}</ol><button className="btn" onClick={() => downloadPerformance(performance[active])}>Download report</button></details></>
                     )}
 
                     {error && (

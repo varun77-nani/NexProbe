@@ -203,6 +203,7 @@ Request execution accepts optional `assertions` (`source`: `status`, `header`, `
 - `PATCH /api/requests/:id` - Update a saved request (protected)
 - `DELETE /api/requests/:id` - Delete a saved request (protected)
 - `GET /api/history` - Get request history (protected)
+- `GET /api/history/:id` - Get the complete saved configuration for one owned history entry (protected); list requests can pass `configuration=false` to omit sensitive snapshots
 - `DELETE /api/history` - Clear request history (protected)
 
 **Collections**
@@ -234,11 +235,11 @@ This generates a production build in `client/dist`. Serve it with an API reverse
 - Request execution runs through the backend to prevent leaking API keys and credentials.
 - Private and reserved IP addresses (loopback, link-local, cloud metadata) are blocked.
 - Requests are limited to 30 seconds and 5 MB response size.
-- Authentication headers and cookies are never stored in history.
+- History stores request snapshots encrypted at rest, including authentication, headers, parameters, body, assertions and scripts, and returns them only to their owner. History lists can omit snapshots; reopening loads the owned detail entry. Keep `JWT_ACCESS_SECRET` stable across restarts to retain access to encrypted snapshots.
 - Tokens expire per `JWT_ACCESS_EXPIRES_IN` and are stored in session storage.
 - NexProbe cannot test APIs running on `localhost` or private networks because all requests flow through the backend.
 - Authentication is limited to 30 attempts per IP per 15 minutes; request execution is limited to 60 attempts per IP per minute. These limits are maintained per backend process.
-- Request history retains safe headers and query parameters for reopening, but not authentication headers, cookies, or request bodies.
+- Legacy history entries without snapshots reopen using their safe method, URL, headers and parameters only; unavailable encrypted snapshots are reported explicitly instead of silently losing data.
 
 ## Phase audit
 
