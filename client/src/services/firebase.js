@@ -6,15 +6,19 @@ const actionKey = 'nexprobe.firebaseAction';
 let googleCredential;
 
 export function firebaseConfigured(env = import.meta.env || {}) {
-  return Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_AUTH_DOMAIN && env.VITE_FIREBASE_PROJECT_ID);
+  return ['VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_FIREBASE_PROJECT_ID'].every((key) => typeof env[key] === 'string' && Boolean(env[key].trim()));
+}
+
+export function firebaseConfigurationMessage() {
+  return 'Google sign-in is not configured for this deployment. Set VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN and VITE_FIREBASE_PROJECT_ID in the frontend environment, then redeploy.';
 }
 
 function firebaseAuth() {
-  if (!firebaseConfigured()) throw new Error('Firebase is not configured. Add the Firebase web settings to the client environment.');
+  if (!firebaseConfigured()) throw new Error(firebaseConfigurationMessage());
   const app = getApps().find((item) => item.name === 'nexprobe') || initializeApp({
-    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY.trim(),
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN.trim(),
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID.trim(),
   }, 'nexprobe');
   const auth = getAuth(getApp(app.name));
   if (!persistence) persistence = setPersistence(auth, browserSessionPersistence);
@@ -81,7 +85,7 @@ export async function firebaseSignOut() {
   await signOut(auth);
 }
 
-export function firebaseErrorMessage(error) {
+export function firebaseErrorMessage(error, hostname = typeof window === 'undefined' ? '' : window.location.hostname) {
   const messages = {
     'auth/popup-closed-by-user': 'The Google sign-in window was closed.',
     'auth/popup-blocked': 'Allow pop-ups to sign in with Google.',
@@ -90,7 +94,7 @@ export function firebaseErrorMessage(error) {
     'auth/weak-password': 'Choose a stronger Firebase password.',
     'auth/too-many-requests': 'Too many Firebase attempts. Please try again later.',
     'auth/operation-not-allowed': 'Enable this provider in your Firebase Authentication settings.',
-    'auth/unauthorized-domain': 'Add this website domain to Firebase Authentication authorized domains.',
+    'auth/unauthorized-domain': `Add ${hostname ? `"${hostname}"` : 'this website domain'} to Firebase Console → Authentication → Settings → Authorized domains, then try again.`,
     'auth/network-request-failed': 'Firebase could not connect. Check your connection and try again.',
     'auth/invalid-api-key': 'The Firebase web API key is invalid. Check the client configuration.',
     'auth/configuration-not-found': 'Firebase Authentication is not enabled for this project.',

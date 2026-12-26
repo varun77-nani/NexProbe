@@ -8,6 +8,7 @@ import { HttpError } from '../utils/httpError.js';
 import { firebaseConfigured, verifyFirebaseToken, verifyGoogleCredential } from './firebaseService.js';
 import { createPasswordReset, resetTokenHash } from './passwordReset.js';
 import { createRecoveryCodes, createTwoFactor, createTwoFactorSecret, matchingTwoFactorStep, normalizeRecoveryCode, recoveryCodeHash, twoFactorUri } from './twoFactor.js';
+import { recordActivity } from './activityService.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -90,6 +91,7 @@ export function createAuthService({
 
   async function signedIn(user) {
     const id = userId(user);
+    if (user.disabled) throw new HttpError(403, 'This account is disabled.');
     if (!user.twoFactorSecret) return session(user);
     const nonce = randomBytes(32).toString('hex');
     const hash = createHash('sha256').update(nonce).digest('hex');
@@ -137,7 +139,7 @@ export function createAuthService({
       if (await users.findByEmail(data.email)) throw new HttpError(409, 'An account with this email already exists.');
       const password = await bcrypt.hash(data.password, 12);
       try {
-        const user = await users.create({ name: data.name, email: data.email, password });
+        const user = await users.create({ name: data.name, email: data.email, password, role: config.adminEmails.includes(data.email) ? 'admin' : 'user' });
         return signedIn(user);
       } catch (error) {
         if (error.code === 11000) throw new HttpError(409, 'An account with this email already exists.');
@@ -149,6 +151,8 @@ export function createAuthService({
       const user = await users.findByEmail(data.email);
       const matches = await bcrypt.compare(data.password, user?.password || dummyHash);
       if (!user || !matches) throw new HttpError(401, 'Invalid email or password.');
+      if (user.disabled) throw new HttpError(403, 'This account is disabled.');
+      await recordActivity(userId(user), 'user.login');
       return signedIn(user);
     },
     async setupTwoFactor(id, password) {
@@ -228,7 +232,7 @@ export function createAuthService({
           if (!user) throw new HttpError(409, 'This account is already connected to another Firebase account.');
         } else {
           const name = identity.name.length >= 2 ? identity.name : identity.email.split('@')[0].slice(0, 80);
-          user = await users.create({ name, email: identity.email, firebaseUid: identity.uid });
+          user = await users.create({ name, email: identity.email, firebaseUid: identity.uid, role: config.adminEmails.includes(identity.email) ? 'admin' : 'user' });
         }
       }
       return signedIn(user);
@@ -252,6 +256,7 @@ export function createAuthService({
     async getUser(id) {
       const user = await users.findById(id);
       if (!user) throw new HttpError(401, 'Your session is no longer valid. Please sign in again.');
+      if (user.disabled) throw new HttpError(403, 'This account is disabled.');
       return publicUser(user);
     },
     async updateUser(id, body) {

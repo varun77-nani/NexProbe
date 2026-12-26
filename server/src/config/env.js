@@ -47,6 +47,7 @@ export const config = {
   jwtExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1h',
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || '',
   firebaseCheckRevoked: process.env.FIREBASE_CHECK_REVOKED === 'true',
+  adminEmails: (process.env.ADMIN_EMAILS || '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean),
   smtp: {
     host: process.env.SMTP_HOST || '',
     port: Number(process.env.SMTP_PORT || 587),

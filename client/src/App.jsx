@@ -14,6 +14,8 @@ import CollectionsPage from './pages/CollectionsPage.jsx';
 import HistoryPage from './pages/HistoryPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import PasswordPage from './pages/PasswordPage.jsx';
+import EnvironmentsPage from './pages/EnvironmentsPage.jsx';
+import AdminPage from './pages/AdminPage.jsx';
 
 function Landing() {
   const [health, setHealth] = useState({ status: 'loading' });
@@ -150,6 +152,8 @@ function AppPage() {
       <Route path="/collections" element={<CollectionsPage />} />
       <Route path="/history" element={<HistoryPage />} />
       <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/environments" element={<EnvironmentsPage />} />
+      <Route path="/admin" element={<AdminPage />} />
       <Route path="*" element={<div className="page"><h1>Not found</h1></div>} />
     </Routes>
   );

@@ -6,6 +6,16 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('@firebase') || id.includes('firebase')) return 'firebase';
+            if (id.includes('react') || id.includes('scheduler')) return 'react';
+          },
+        },
+      },
+    },
     server: {
       proxy: {
         '/api': {

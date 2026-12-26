@@ -2,11 +2,17 @@ import mongoose from 'mongoose';
 import { SavedRequest } from '../models/SavedRequest.js';
 import { Collection } from '../models/Collection.js';
 import { RequestHistory } from '../models/RequestHistory.js';
-import { executeRequest } from '../services/requestExecutor.js';
+import { executeRequest, validateURL } from '../services/requestExecutor.js';
 import { HttpError } from '../utils/httpError.js';
+import { assertionsFor, runPerformance, runScript } from '../services/testingService.js';
+import { resolveEnvironment, substitute } from '../services/environmentService.js';
+import { bodyCredentials, credentials, reveal, safeFields, safeUrl } from '../services/credentialService.js';
+import { recordActivity } from '../services/activityService.js';
 
 const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
-const bodyTypes = new Set(['json', 'raw', 'form-urlencoded', 'form-data']);
+const bodyTypes = new Set(['json', 'xml', 'raw', 'form-urlencoded', 'form-data']);
+let activeExecutions = 0;
+const maxExecutions = 20;
 
 function objectId(value) {
   if (!mongoose.isObjectIdOrHexString(value)) throw new HttpError(400, 'Invalid identifier.');
@@ -14,19 +20,27 @@ function objectId(value) {
 }
 
 function validate(data, saving = false) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'A request object is required.');
   if (saving && (typeof data.name !== 'string' || !data.name.trim() || data.name.length > 200)) throw new HttpError(400, 'A request name is required (maximum 200 characters).');
   if (typeof data.url !== 'string' || !data.url.trim() || data.url.length > 4096 || !methods.has(String(data.method).toUpperCase())) throw new HttpError(400, 'A valid HTTP method and URL are required.');
   if (data.bodyType && !bodyTypes.has(data.bodyType)) throw new HttpError(400, 'Unsupported request body format.');
   if (data.headers && (typeof data.headers !== 'object' || Array.isArray(data.headers))) throw new HttpError(400, 'Headers must be an object.');
   if (data.authentication && !['none', 'bearer', 'basic', 'api-key'].includes(data.authentication.type || 'none')) throw new HttpError(400, 'Unsupported authentication type.');
+  if (data.assertions && (!Array.isArray(data.assertions) || data.assertions.length > 50)) throw new HttpError(400, 'At most 50 assertions are allowed.');
+  if (data.script !== undefined && (typeof data.script !== 'string' || data.script.length > 12000)) throw new HttpError(400, 'Test script must be text up to 12000 characters.');
+  if (data.description !== undefined && (typeof data.description !== 'string' || data.description.length > 5000)) throw new HttpError(400, 'Description must be text up to 5000 characters.');
   return { ...data, method: data.method.toUpperCase() };
 }
 
-function cleanFields(value, auth = {}) {
-  auth ||= {};
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const secret = /authorization|cookie|token|secret|password|api[-_]?key/i;
-  return Object.fromEntries(Object.entries(value).filter(([key]) => !secret.test(key) && (auth.apiKeyLocation !== 'header' || key.toLowerCase() !== auth.apiKeyName?.toLowerCase())));
+function plain(value) {
+  if (value instanceof Map) return Object.fromEntries(value);
+  return value || {};
+}
+
+function saved(value) {
+  if (!value) return value;
+  const data = typeof value.toObject === 'function' ? value.toObject() : value;
+  return { ...data, params: plain(data.params), headers: credentials(plain(data.headers), reveal), authentication: credentials(plain(data.authentication), reveal), body: bodyCredentials(data.body, reveal) };
 }
 
 async function collectionFor(userId, collectionId, folderId, collections) {
@@ -37,7 +51,18 @@ async function collectionFor(userId, collectionId, folderId, collections) {
   return collection;
 }
 
-export function createRequestHandlers({ history = RequestHistory, requests = SavedRequest, collections = Collection, execute = executeRequest } = {}) {
+export function createRequestHandlers({ history = RequestHistory, requests = SavedRequest, collections = Collection, execute = executeRequest, environments } = {}) {
+  async function run(config, userId) {
+    const variables = await resolveEnvironment(userId, config.environmentId, environments);
+    const resolved = substitute({ url: config.url, headers: config.headers, params: config.params, body: config.body, authentication: config.authentication }, variables);
+    if (activeExecutions >= maxExecutions) throw new HttpError(429, 'Too many active requests. Please try again shortly.');
+    activeExecutions++;
+    try { return await execute(config.method, resolved.url, resolved.headers, resolved.body, 30000, { params: resolved.params, bodyType: config.bodyType, authentication: resolved.authentication }); }
+    finally { activeExecutions--; }
+  }
+  function saveData(data, userId) {
+    return { userId, name: data.name.trim(), method: data.method, url: data.url, params: data.params || {}, headers: credentials(data.headers), body: bodyCredentials(data.body || ''), bodyType: data.bodyType || 'json', authentication: credentials(data.authentication), collectionId: data.collectionId || null, folderId: data.folderId || null, assertions: data.assertions || [], script: data.script || '', description: data.description || '' };
+  }
   return {
     async execute(req, res) {
       const config = validate(req.body || {});
@@ -46,47 +71,64 @@ export function createRequestHandlers({ history = RequestHistory, requests = Sav
       let result;
       let failure;
       try {
-        result = await execute(config.method, config.url, config.headers, config.body, 30000, { params: config.params, bodyType: config.bodyType, authentication: config.authentication });
+        result = await run(config, userId);
+        if (config.assertions?.length) result = { ...result, assertions: assertionsFor(result, config.assertions) };
+        if (config.script) result = { ...result, tests: await runScript(config.script, result) };
       } catch (error) {
         failure = error;
       }
       await history.create({
-        userId, method: config.method, url: config.url, statusCode: result?.status ?? null, responseTime: Date.now() - start, timestamp: new Date(),
-        request: { params: cleanFields(config.params), headers: cleanFields(config.headers, config.authentication), bodyType: config.bodyType || 'json' },
+        userId, method: config.method, url: safeUrl(config.url), statusCode: result?.status ?? null, responseTime: Date.now() - start, timestamp: new Date(), ...(failure && { error: failure.message.slice(0, 500) }),
+        request: { params: safeFields(config.params), headers: safeFields(config.headers, config.authentication), bodyType: config.bodyType || 'json' },
       });
       if (failure) {
-        const status = /timed out/i.test(failure.message) ? 408 : /too large/i.test(failure.message) ? 413 : /private|reserved|hostname|redirect|URL|header|JSON|multipart|method/i.test(failure.message) ? 400 : 502;
+        if (failure instanceof HttpError) throw failure;
+        const status = /timed out/i.test(failure.message) ? 408 : /too large/i.test(failure.message) ? 413 : /private|reserved|hostname|redirect|URL|header|JSON|XML|multipart|method|environment variable|environment identifier|environment not found|assertion|script/i.test(failure.message) ? 400 : 502;
         throw new HttpError(status, failure.message);
       }
+      await recordActivity(userId, 'request.execute');
+      return res.json({ success: true, data: result });
+    },
+    async performance(req, res) {
+      const config = validate(req.body || {});
+      const iterations = req.body.iterations ?? 10;
+      const concurrency = req.body.concurrency ?? 1;
+      if (!Number.isInteger(iterations) || iterations < 1 || iterations > 100 || !Number.isInteger(concurrency) || concurrency < 1 || concurrency > 10) throw new HttpError(400, 'Iterations must be 1–100 and concurrency 1–10.');
+      try {
+        const variables = await resolveEnvironment(req.user.id, config.environmentId, environments);
+        validateURL(substitute(config.url, variables));
+      } catch (error) { throw new HttpError(400, error.message); }
+      const result = await runPerformance(config, (item) => run(item, req.user.id), { iterations, concurrency });
       return res.json({ success: true, data: result });
     },
     async save(req, res) {
       const data = validate(req.body || {}, true);
       await collectionFor(req.user.id, data.collectionId, data.folderId, collections);
-      const request = await requests.create({ userId: req.user.id, name: data.name.trim(), method: data.method, url: data.url, params: data.params || {}, headers: data.headers || {}, body: data.body || '', bodyType: data.bodyType || 'json', authentication: data.authentication || { type: 'none' }, collectionId: data.collectionId || null, folderId: data.folderId || null });
-      return res.status(201).json({ success: true, data: request });
+      const request = await requests.create(saveData(data, req.user.id));
+      return res.status(201).json({ success: true, data: saved(request) });
     },
     async list(req, res) {
       const filter = { userId: req.user.id };
       if (req.query.collectionId) filter.collectionId = objectId(req.query.collectionId);
       const data = await requests.find(filter).sort({ createdAt: -1 });
-      return res.json({ success: true, data });
+      return res.json({ success: true, data: data.map(saved) });
     },
     async get(req, res) {
       const data = await requests.findOne({ _id: objectId(req.params.id), userId: req.user.id });
       if (!data) throw new HttpError(404, 'Request not found.');
-      return res.json({ success: true, data });
+      return res.json({ success: true, data: saved(data) });
     },
     async update(req, res) {
       const data = await requests.findOne({ _id: objectId(req.params.id), userId: req.user.id });
       if (!data) throw new HttpError(404, 'Request not found.');
-      const update = validate({ ...data.toObject(), ...(req.body || {}) }, true);
+      const update = validate({ ...saved(data), ...(req.body || {}) }, true);
       await collectionFor(req.user.id, update.collectionId, update.folderId, collections);
-      for (const key of ['name', 'method', 'url', 'params', 'headers', 'body', 'bodyType', 'authentication', 'collectionId', 'folderId']) {
-        if (key in (req.body || {})) data[key] = update[key];
+      const encrypted = saveData(update, req.user.id);
+      for (const key of ['name', 'method', 'url', 'params', 'headers', 'body', 'bodyType', 'authentication', 'collectionId', 'folderId', 'assertions', 'script', 'description']) {
+        if (key in (req.body || {})) data[key] = encrypted[key];
       }
       await data.save();
-      return res.json({ success: true, data });
+      return res.json({ success: true, data: saved(data) });
     },
     async remove(req, res) {
       const data = await requests.findOneAndDelete({ _id: objectId(req.params.id), userId: req.user.id });
@@ -96,7 +138,17 @@ export function createRequestHandlers({ history = RequestHistory, requests = Sav
     async history(req, res) {
       const limit = Number(req.query.limit ?? 50);
       if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, 'History limit must be between 1 and 200.');
-      const data = await history.find({ userId: req.user.id }).sort({ timestamp: -1 }).limit(limit);
+      const filter = { userId: req.user.id };
+      if (req.query.method) filter.method = String(req.query.method).toUpperCase();
+      if (req.query.status === 'success') filter.statusCode = { $gte: 200, $lt: 400 };
+      if (req.query.status === 'error') filter.$or = [{ statusCode: null }, { statusCode: { $gte: 400 } }];
+      if (req.query.search) filter.url = { $regex: String(req.query.search).slice(0, 200).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      if (req.query.from || req.query.to) {
+        filter.timestamp = {};
+        if (req.query.from && !Number.isNaN(Date.parse(req.query.from))) filter.timestamp.$gte = new Date(req.query.from);
+        if (req.query.to && !Number.isNaN(Date.parse(req.query.to))) filter.timestamp.$lte = new Date(req.query.to);
+      }
+      const data = await history.find(filter).sort({ timestamp: -1 }).limit(limit);
       return res.json({ success: true, data });
     },
     async clear(req, res) {
@@ -115,3 +167,4 @@ export const deleteSavedRequestHandler = handlers.remove;
 export const listSavedRequestsHandler = handlers.list;
 export const getRequestHistoryHandler = handlers.history;
 export const clearHistoryHandler = handlers.clear;
+export const performanceHandler = handlers.performance;

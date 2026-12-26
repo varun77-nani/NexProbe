@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { firebaseConfigured, firebaseEmailToken, firebaseErrorMessage, firebaseGoogleRedirectToken, firebaseGoogleToken } from '../services/firebase.js';
+import { firebaseConfigured, firebaseConfigurationMessage, firebaseEmailToken, firebaseErrorMessage, firebaseGoogleRedirectToken, firebaseGoogleToken } from '../services/firebase.js';
 import { apiErrorMessage } from '../services/api.js';
 
 export default function FirebaseAuth({ onToken, link = false, register = false, showUnavailable = false, googleOnly = false }) {
@@ -7,7 +7,7 @@ export default function FirebaseAuth({ onToken, link = false, register = false, 
   const [password, setPassword] = useState('');
   const [showEmail, setShowEmail] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(() => !firebaseConfigured() && (googleOnly || showUnavailable) ? firebaseConfigurationMessage() : '');
 
   function showError(error) {
     const text = error.request ? apiErrorMessage(error) : firebaseErrorMessage(error);
@@ -19,7 +19,7 @@ export default function FirebaseAuth({ onToken, link = false, register = false, 
     firebaseGoogleRedirectToken(link ? 'link' : 'login').then((token) => { if (token) return onToken(token); }).catch(showError);
   }, []);
 
-  if (!firebaseConfigured()) return showUnavailable ? <p className="firebase-note">Firebase is not configured. Add the Firebase web settings to enable Google and Firebase email sign-in.</p> : null;
+  if (!firebaseConfigured() && !googleOnly) return showUnavailable ? <p className="firebase-note">{message}</p> : null;
 
   async function submit(provider) {
     setBusy(true);

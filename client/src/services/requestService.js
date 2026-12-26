@@ -1,6 +1,6 @@
 import { api } from './api.js';
 
-export const executeRequest = async (method, url, headers = {}, body = null, params = {}, bodyType = 'json', authentication = {}) => {
+export const executeRequest = async (method, url, headers = {}, body = null, params = {}, bodyType = 'json', authentication = {}, options = {}) => {
   const response = await api.post('/requests/execute', {
     method,
     url,
@@ -9,11 +9,12 @@ export const executeRequest = async (method, url, headers = {}, body = null, par
     params,
     bodyType,
     authentication,
+    ...options,
   });
   return response.data.data;
 };
 
-export const saveRequest = async (name, method, url, params, headers, body, bodyType, authentication, collectionId, folderId) => {
+export const saveRequest = async (name, method, url, params, headers, body, bodyType, authentication, collectionId, folderId, options = {}) => {
   const response = await api.post('/requests', {
     name,
     method,
@@ -25,6 +26,7 @@ export const saveRequest = async (name, method, url, params, headers, body, body
     authentication,
     collectionId,
     folderId,
+    ...options,
   });
   return response.data.data;
 };
@@ -50,7 +52,12 @@ export const listSavedRequests = async (collectionId = null) => {
   return response.data.data;
 };
 
-export const getRequestHistory = async (limit = 50) => {
-  const response = await api.get('/history', { params: { limit } });
+export const getRequestHistory = async (limit = 50, filters = {}) => {
+  const response = await api.get('/history', { params: { limit, ...filters } });
+  return response.data.data;
+};
+
+export const runPerformance = async (request, iterations, concurrency) => {
+  const response = await api.post('/requests/performance', { ...request, iterations, concurrency });
   return response.data.data;
 };

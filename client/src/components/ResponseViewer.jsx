@@ -56,7 +56,12 @@ function ResponseViewer({ response, loading }) {
   }
 
   const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
+<<<<<<< HEAD
   const displayBody = tab === 'raw' ? rawBody : isJSON ? JSON.stringify(parsedBody, null, 2) : formatXml(rawBody);
+=======
+  const formatXml = (text) => text.replace(/>\s*</g, '>\n<').split('\n').map((line, index, all) => { const depth = all.slice(0,index).reduce((value,item) => value + (item.match(/<[^/!][^>]*>/g) || []).filter((tag) => !tag.endsWith('/>')).length - (item.match(/<\//g) || []).length, 0); return '  '.repeat(Math.max(0,depth - (line.trim().startsWith('</') ? 1 : 0))) + line.trim(); }).join('\n');
+  const displayBody = tab === 'raw' ? rawBody : isJSON ? JSON.stringify(parsedBody, null, 2) : /xml/i.test(headers['content-type'] || '') ? formatXml(rawBody) : rawBody;
+>>>>>>> 04c96c1 (Implement remaining NexProbe platform features)
   
   let filteredBody = displayBody;
   if (searchTerm) {
@@ -116,6 +121,7 @@ function ResponseViewer({ response, loading }) {
           >
             Headers
           </button>
+          {(response.assertions || response.tests) && <button className={`tab-btn ${tab === 'tests' ? 'active' : ''}`} onClick={() => setTab('tests')}>Tests</button>}
         </div>
       </div>
 
@@ -155,7 +161,7 @@ function ResponseViewer({ response, loading }) {
             </pre>
           </div>
         </>
-      ) : (
+      ) : tab === 'tests' ? <div className="response-headers">{[...(response.assertions || []), ...(response.tests || [])].map((item,index) => <div key={index} className="header-row"><div>{item.name}</div><div className={item.passed ? 'json-string' : 'form-error'}>{item.passed ? 'Passed' : item.message || `Failed (expected ${item.expected}, received ${item.actual})`}</div></div>)}</div> : (
         <div className="response-headers">
           {Object.entries(headers).map(([key, value]) => (
             <div key={key} className="header-row">

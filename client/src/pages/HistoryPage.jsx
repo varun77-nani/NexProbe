@@ -9,18 +9,24 @@ function HistoryPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
+<<<<<<< HEAD
   const [sort, setSort] = useState('newest');
+=======
+  const [method, setMethod] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+>>>>>>> 04c96c1 (Implement remaining NexProbe platform features)
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
     loadHistory();
-  }, []);
+  }, [method, filterStatus, from, to]);
 
   const loadHistory = async () => {
     try {
       setLoading(true);
-      const response = await getRequestHistory(100);
+      const response = await getRequestHistory(100, { ...(method && { method }), ...(filterStatus !== 'all' && { status: filterStatus }), ...(from && { from }), ...(to && { to }) });
       setHistory(response || []);
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -41,8 +47,12 @@ function HistoryPage() {
   };
 
   const handleCopyUrl = async (url) => {
+<<<<<<< HEAD
     try { await navigator.clipboard.writeText(url); setError(''); }
     catch { setError('Unable to copy the URL.'); }
+=======
+    try { await navigator.clipboard.writeText(url); } catch { setError('Could not copy the URL.'); }
+>>>>>>> 04c96c1 (Implement remaining NexProbe platform features)
   };
 
   const filteredHistory = history.filter(item => {
@@ -85,8 +95,7 @@ function HistoryPage() {
       </div>
       {error && <p role="alert" className="form-error">{error}</p>}
 
-      {history.length > 0 && (
-        <div className="history-controls" style={{ display: 'flex', gap: '12px', marginBottom: '24px' }}>
+      <div className="history-controls" style={{ display: 'flex', gap: '12px', marginBottom: '24px', flexWrap: 'wrap' }}>
           <div className="search-box" style={{ flex: 1, maxWidth: 'none' }}>
             <Search size={16} />
             <input
@@ -108,9 +117,13 @@ function HistoryPage() {
             <option value="success">Success (2xx-3xx)</option>
             <option value="error">Error (4xx-5xx)</option>
           </select>
+<<<<<<< HEAD
           <select aria-label="Sort history" value={sort} onChange={(event) => setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
+=======
+          <select aria-label="Filter method" value={method} onChange={(event) => setMethod(event.target.value)}><option value="">All methods</option>{['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'].map((item) => <option key={item}>{item}</option>)}</select>
+          <label>From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+>>>>>>> 04c96c1 (Implement remaining NexProbe platform features)
         </div>
-      )}
 
       {filteredHistory.length === 0 ? (
         <div className="empty-state">

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { apiErrorMessage, createApiClient, disableTwoFactor, enableTwoFactor, firebaseLogin, getCurrentUser, getDashboard, getHealth, isFirebaseProxyFailure, loginAccount, registerAccount, setAccessToken, setupTwoFactor, verifyTwoFactor } from '../src/services/api.js';
 import { validateAuth } from '../src/utils/authValidation.js';
 import { formatDay, formatTimestamp, initials, statusLabel, statusTone } from '../src/utils/dashboard.js';
-import { firebaseConfigured, firebaseErrorMessage } from '../src/services/firebase.js';
+import { firebaseConfigured, firebaseConfigurationMessage, firebaseErrorMessage } from '../src/services/firebase.js';
 
 test('the API client uses a same-origin default and a request timeout', () => {
   const client = createApiClient();
@@ -75,9 +75,19 @@ test('dashboard formatting handles empty values and HTTP failures', () => {
 test('Firebase requires all public web configuration fields', () => {
   assert.equal(firebaseConfigured({}), false);
   assert.equal(firebaseConfigured({ VITE_FIREBASE_API_KEY: 'public', VITE_FIREBASE_AUTH_DOMAIN: 'example.firebaseapp.com' }), false);
+  assert.equal(firebaseConfigured({ VITE_FIREBASE_API_KEY: ' ', VITE_FIREBASE_AUTH_DOMAIN: 'example.firebaseapp.com', VITE_FIREBASE_PROJECT_ID: 'project' }), false);
   assert.equal(firebaseConfigured({ VITE_FIREBASE_API_KEY: 'public', VITE_FIREBASE_AUTH_DOMAIN: 'example.firebaseapp.com', VITE_FIREBASE_PROJECT_ID: 'project' }), true);
   assert.match(firebaseErrorMessage({ code: 'auth/popup-blocked' }), /pop-ups/);
   assert.match(firebaseErrorMessage({ code: 'auth/network-request-failed' }), /connection/);
+});
+
+test('Google sign-in gives deployment-specific configuration and authorized-domain guidance', () => {
+  const configuration = firebaseConfigurationMessage();
+  assert.match(configuration, /VITE_FIREBASE_API_KEY/);
+  assert.match(configuration, /VITE_FIREBASE_AUTH_DOMAIN/);
+  assert.match(configuration, /VITE_FIREBASE_PROJECT_ID/);
+  assert.match(configuration, /redeploy/);
+  assert.match(firebaseErrorMessage({ code: 'auth/unauthorized-domain' }, 'nexprobe.onrender.com'), /"nexprobe\.onrender\.com".*Authorized domains/);
 });
 
 test('Google sign-in sends the Firebase ID token and gives actionable API errors', async () => {

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Collection } from '../models/Collection.js';
 import { SavedRequest } from '../models/SavedRequest.js';
 import { HttpError } from '../utils/httpError.js';
+import { recordActivity } from '../services/activityService.js';
 
 function id(value) {
   if (!mongoose.isObjectIdOrHexString(value)) throw new HttpError(400, 'Invalid identifier.');
@@ -23,6 +24,7 @@ export function createCollectionHandlers({ collections = Collection, requests = 
   return {
     async create(req, res) {
       const data = await collections.create({ userId: req.user.id, ...fields(req.body) });
+      await recordActivity(req.user.id, 'collection.create', data._id);
       return res.status(201).json({ success: true, data });
     },
     async list(req, res) {
@@ -46,20 +48,34 @@ export function createCollectionHandlers({ collections = Collection, requests = 
         for (const folder of data.folders) {
           if (!folder.name || typeof folder.name !== 'string' || folder.name.length > 100) throw new HttpError(400, 'Each folder needs a name up to 100 characters.');
           if (folder._id) {
+            if (!mongoose.isObjectIdOrHexString(folder._id)) throw new HttpError(400, 'Invalid folder identifier.');
             if (seen.has(String(folder._id))) throw new HttpError(400, 'Duplicate folder identifiers are not allowed.');
             seen.add(String(folder._id));
           }
         }
-        for (const folder of data.folders) if (folder.parentId && !seen.has(String(folder.parentId))) throw new HttpError(400, 'Folder parent not found.');
+        for (const folder of data.folders) {
+          if (folder.parentId && !seen.has(String(folder.parentId))) throw new HttpError(400, 'Folder parent not found.');
+          const visited = new Set([String(folder._id)]);
+          let parent = folder.parentId;
+          while (parent) {
+            if (visited.has(String(parent))) throw new HttpError(400, 'Folder hierarchy cannot contain a cycle.');
+            visited.add(String(parent));
+            parent = data.folders.find((item) => String(item._id) === String(parent))?.parentId;
+          }
+        }
+        const retained = new Set(data.folders.map((folder) => String(folder._id)).filter(Boolean));
+        await requests.updateMany({ userId: req.user.id, collectionId: collection._id, folderId: { $nin: [...retained] } }, { $set: { folderId: null } });
         collection.folders = data.folders;
       }
       await collection.save();
+      await recordActivity(req.user.id, 'collection.update', collection._id);
       return res.json({ success: true, data: collection });
     },
     async remove(req, res) {
       const collection = await get(req.user.id, req.params.id);
       await requests.updateMany({ userId: req.user.id, collectionId: collection._id }, { $set: { collectionId: null, folderId: null } });
       await collections.deleteOne({ _id: collection._id, userId: req.user.id });
+      await recordActivity(req.user.id, 'collection.delete', collection._id);
       return res.json({ success: true });
     },
   };

@@ -7,7 +7,7 @@ import { createApiRouter } from './routes/index.js';
 import { createAuthService } from './services/authService.js';
 import { createDashboardService } from './services/dashboardService.js';
 
-export function createApp({ getStatus = getDatabaseStatus, clientUrl = config.clientUrl, auth = createAuthService(), dashboard = createDashboardService() } = {}) {
+export function createApp({ getStatus = getDatabaseStatus, clientUrl = config.clientUrl, auth = createAuthService(), dashboard = createDashboardService(), platform, requests } = {}) {
   const app = express();
   app.disable('x-powered-by');
   const origins = new Set([clientUrl]);
@@ -22,7 +22,7 @@ export function createApp({ getStatus = getDatabaseStatus, clientUrl = config.cl
   }
   app.use(cors({ origin: (origin, callback) => callback(null, !origin || origins.has(origin)) }));
   app.use(express.json({ limit: '6mb' }));
-  app.use('/api', createApiRouter(getStatus, auth, dashboard));
+  app.use('/api', createApiRouter(getStatus, auth, dashboard, { platform, requests }));
   app.use(notFound);
   app.use(errorHandler);
   return app;

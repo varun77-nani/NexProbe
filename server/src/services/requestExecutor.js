@@ -19,6 +19,7 @@ export function isPrivateIP(value) {
   }
   if (net.isIP(ip) !== 6) return true;
   const [address] = ip.toLowerCase().split('%');
+  if (ip.includes('%')) return true;
   const parts = address.split('::');
   const expand = (part) => part ? part.split(':').flatMap((item) => item.includes('.') ? [parseInt(item.split('.')[0], 10) * 256 + parseInt(item.split('.')[1], 10), parseInt(item.split('.')[2], 10) * 256 + parseInt(item.split('.')[3], 10)] : [parseInt(item, 16)]) : [];
   const left = expand(parts[0]);
@@ -90,6 +91,27 @@ function within(promise, milliseconds) {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
+export function validateXml(value) {
+  if (typeof value !== 'string' || !value.trim().startsWith('<') || !value.trim().endsWith('>')) throw new Error('Request body is not valid XML.');
+  const stack = [];
+  let roots = 0;
+  const tokens = value.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>/gi, '');
+  for (const match of tokens.matchAll(/<((?:"[^"]*"|'[^']*'|[^'">])+)>|([^<]+)/g)) {
+    if (match[2]) { if (!stack.length && match[2].trim()) throw new Error('Request body is not valid XML.'); continue; }
+    const tag = match[1].trim();
+    if (tag.startsWith('/')) {
+      const name = tag.slice(1).trim();
+      if (stack.pop() !== name) throw new Error('Request body is not valid XML.');
+    } else {
+      const name = tag.match(/^([A-Za-z_][\w.:-]*)/)?.[1];
+      if (!name) throw new Error('Request body is not valid XML.');
+      if (!stack.length && ++roots > 1) throw new Error('Request body is not valid XML.');
+      if (!tag.endsWith('/')) stack.push(name);
+    }
+  }
+  if (stack.length || roots !== 1) throw new Error('Request body is not valid XML.');
+}
+
 export function buildRequest({ method = 'GET', url, headers = {}, params = {}, body = null, bodyType = 'json', authentication = {} }) {
   if (!methods.has(String(method).toUpperCase())) throw new Error('Unsupported HTTP method.');
   const target = validateURL(url);
@@ -130,11 +152,16 @@ export function buildRequest({ method = 'GET', url, headers = {}, params = {}, b
       parts.push(Buffer.from(`--${boundary}--\r\n`));
       data = Buffer.concat(parts);
       setHeader(outgoing, 'Content-Type', `multipart/form-data; boundary=${boundary}`);
+    } else if (bodyType === 'xml') {
+      validateXml(body);
+      data = body;
+      if (!Object.keys(outgoing).some((key) => key.toLowerCase() === 'content-type')) setHeader(outgoing, 'Content-Type', 'application/xml');
     } else {
       data = typeof body === 'string' ? body : JSON.stringify(body);
       if (!Object.keys(outgoing).some((key) => key.toLowerCase() === 'content-type')) setHeader(outgoing, 'Content-Type', 'text/plain');
     }
   }
+  if (data !== undefined && Buffer.byteLength(data) > 5 * 1024 * 1024) throw new Error('Request body is too large (max 5MB).');
   if (data !== undefined) setHeader(outgoing, 'Content-Length', String(Buffer.byteLength(data)));
   return { method: verb, url: target, headers: outgoing, data, authentication: auth };
 }

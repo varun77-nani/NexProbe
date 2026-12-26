@@ -1,5 +1,9 @@
 import { useState, useEffect } from 'react';
+<<<<<<< HEAD
 import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, Settings } from 'lucide-react';
+=======
+import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, ChevronDown, Settings, SlidersHorizontal, Shield } from 'lucide-react';
+>>>>>>> 04c96c1 (Implement remaining NexProbe platform features)
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Brand from '../components/Brand.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -58,7 +62,9 @@ export default function AppShell({ children }) {
     { label: 'Workspace', icon: SquareTerminal, to: '/workspace' },
     { label: 'Collections', icon: FolderClosed, to: '/collections' },
     { label: 'History', icon: History, to: '/history' },
+    { label: 'Environments', icon: SlidersHorizontal, to: '/environments' },
     { label: 'Settings', icon: Settings, to: '/settings' },
+    ...(user?.role === 'admin' ? [{ label: 'Admin', icon: Shield, to: '/admin' }] : []),
   ];
 
   const isActive = (to) => location.pathname === to || location.pathname.startsWith(to + '/');
@@ -111,6 +117,8 @@ export default function AppShell({ children }) {
               className="toggle-sidebar-btn"
               onClick={toggleMobileSidebar}
               title="Toggle navigation"
+              aria-label="Toggle navigation"
+              aria-expanded={sidebarMobileOpen}
             >
               <SquareTerminal className="icon" />
             </button>
@@ -121,6 +129,7 @@ export default function AppShell({ children }) {
               className="theme-toggle"
               onClick={toggleTheme}
               title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+              aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'}
             >
               {theme === 'dark' ? <Sun className="icon" /> : <Moon className="icon" />}
             </button>

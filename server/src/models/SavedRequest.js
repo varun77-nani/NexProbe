@@ -20,11 +20,16 @@ const savedRequestSchema = new mongoose.Schema({
   params: { type: Map, of: String, default: new Map() },
   headers: { type: Map, of: String, default: new Map() },
   body: { type: mongoose.Schema.Types.Mixed, default: '' },
-  bodyType: { type: String, enum: ['json', 'raw', 'form-data', 'form-urlencoded'], default: 'json' },
+  bodyType: { type: String, enum: ['json', 'xml', 'raw', 'form-data', 'form-urlencoded'], default: 'json' },
   authentication: { type: authSchema, default: () => ({}) },
+  assertions: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  script: { type: String, maxlength: 12000, default: '' },
+  description: { type: String, maxlength: 5000, default: '' },
 }, { timestamps: true });
 
 savedRequestSchema.index({ userId: 1, collectionId: 1, createdAt: -1 });
 savedRequestSchema.index({ userId: 1, createdAt: -1 });
+
+savedRequestSchema.set('toJSON', { transform(_document, value) { for (const key of ['params', 'headers']) if (value[key] instanceof Map) value[key] = Object.fromEntries(value[key]); return value; } });
 
 export const SavedRequest = mongoose.model('SavedRequest', savedRequestSchema);

@@ -15,6 +15,7 @@ NexProbe is a focused workspace for testing and managing APIs. Build precise HTT
 - **Dashboard**: View statistics at a glance—total requests, successful, and failed. See recent request history and access saved collections.
 - **Authentication**: Sign up, sign in, profile management, and optional authenticator-app two-factor authentication. Protected routes require bearer tokens stored in session storage.
 - **Tab-based workspace**: Open multiple requests in tabs with unsaved-changes indicators. Close and rearrange tabs as needed.
+<<<<<<< HEAD
 =======
 - **Response viewer**: Display responses with status, timing, and size; switch between formatted JSON or XML, raw text, and headers; search content and download responses.
 - **Collections and folders**: Organize saved requests in the workspace tree. Create, rename, duplicate, and delete folders and requests; deleting a folder moves its requests to the collection root.
@@ -23,6 +24,11 @@ NexProbe is a focused workspace for testing and managing APIs. Build precise HTT
 - **Authentication**: Sign up, sign in, and profile management. Protected routes require bearer tokens stored in session storage.
 - **Tab-based workspace**: Open multiple requests in tabs with unsaved-changes indicators and close tabs as needed.
 >>>>>>> Stashed changes
+=======
+- **Testing and performance**: XML and multipart requests, JSON validation/formatting, declarative assertions, isolated JavaScript tests, and bounded performance runs.
+- **Environments and portability**: Development/testing/production variables, Postman v2.1 import/export, and generated collection documentation.
+- **Administration**: Role-based user and activity management. Set `ADMIN_EMAILS` to comma-separated account emails before their initial registration to bootstrap administrators.
+>>>>>>> 04c96c1 (Implement remaining NexProbe platform features)
 
 ## Project structure
 
@@ -85,6 +91,7 @@ Both packages use ES modules.
 - `JWT_ACCESS_EXPIRES_IN` - Token lifetime (default: `1h`)
 - `CLIENT_URL` - Frontend origin for CORS (default: `http://localhost:5173`)
 - `FIREBASE_PROJECT_ID` - Firebase project ID for server-side ID token verification
+- `ADMIN_EMAILS` - Comma-separated emails granted the admin role at registration (empty by default); never expose this as a frontend variable
 - `GOOGLE_APPLICATION_CREDENTIALS` - Optional path to an Application Default Credentials file when required by your deployment
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` - SMTP settings for local password reset emails
 
@@ -115,6 +122,34 @@ The sign-in and create-account pages also provide **Continue with Google**.
 Google-authenticated accounts can sign in to an existing NexProbe account with the
 same email; a different Firebase account already linked to that email is never
 overwritten. Google sign-in does not require a separate email verification step.
+
+### Render deployment
+
+- On the **frontend** service (for example, a Render Static Site), set
+  `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` and
+  `VITE_FIREBASE_PROJECT_ID` in the Render environment. These are public Firebase
+  web app settings; use the values from Firebase Console → Project settings →
+  General → Your apps. Vite reads them at build time, so redeploy after changing them.
+- If the frontend and backend are separate Render services, also set
+  `VITE_API_URL=https://<your-backend>.onrender.com/api` on the frontend and
+  `CLIENT_URL=https://<your-frontend>.onrender.com` on the backend. For custom
+  domains, use their HTTPS origins instead. Redeploy both services after changing
+  these values. The default `/api` works only when the frontend proxies API
+  requests to the backend.
+- On the **backend** service, set `FIREBASE_PROJECT_ID` to the same Firebase
+  project ID. Enable **Google** under Firebase Console → Authentication →
+  Sign-in method.
+- In Firebase Console → Authentication → Settings → **Authorized domains**,
+  add the exact hostname that appears in your browser (for example,
+  `nexprobe.onrender.com`), without `https://`, a path or a port. Add custom
+  domains separately if used. Do not replace `VITE_FIREBASE_AUTH_DOMAIN` with
+  your Render hostname; it normally remains `PROJECT_ID.firebaseapp.com`.
+- If Google sign-in reports `auth/unauthorized-domain`, that hostname is not
+  authorized in Firebase. The frontend shows the hostname to add. If the button
+  reports missing configuration, check the frontend build environment and
+  redeploy. To verify backend configuration, open
+  `https://<your-backend>.onrender.com/api/auth/firebase/status`; it should
+  return `"configured":true`.
 
 ## Two-factor authentication
 
@@ -157,6 +192,14 @@ password or commit these values to Git. Restart the backend after editing
 - `POST /api/auth/two-factor/verify` - Complete sign-in: `{ "challenge": "...", "code": "123456" }`
 - `GET /api/auth/me` - Get authenticated user (protected)
 - `PATCH /api/users/me` - Update profile: `{ "name": "..." }` (protected)
+- `POST /api/requests/performance` - Run a request repeatedly: `{ "method": "GET", "url": "...", "iterations": 10, "concurrency": 2 }` (protected)
+- `GET/POST /api/environments`, `PATCH/DELETE /api/environments/:id` - Manage scoped variables (protected)
+- `POST /api/collections/import` - Import a Postman v2.1 collection (protected)
+- `GET /api/collections/:id/export` - Export Postman v2.1 (protected)
+- `GET /api/collections/:id/documentation` - Generate Markdown documentation (protected)
+- `GET /api/admin/users`, `PATCH /api/admin/users/:id`, `GET /api/admin/activity` - Administrator-only user and activity management
+
+Request execution accepts optional `assertions` (`source`: `status`, `header`, `body`, or `text`; `path`, `operator`, `expected`) and `script`. Scripts support `pm.test(name, fn)`, `pm.response.code`, `pm.response.json()`, `pm.response.text()`, and `pm.expect(value).to.equal(...)`. Each script is isolated in a resource-limited worker and VM, with a short timeout and no host APIs. Request URLs, headers, parameters, authentication and bodies support `{{VARIABLE}}`; select an environment in the workspace. Performance runs are limited to 100 iterations and 10 concurrent requests and return min/max/average/P50/P95/P99 statistics.
 
 **Dashboard**
 - `GET /api/dashboard` - Get stats and recent activity (protected)
