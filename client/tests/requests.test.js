@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { api } from '../src/services/api.js';
-import { executeRequest, getRequestHistory, listSavedRequests, updateSavedRequest } from '../src/services/requestService.js';
+import { duplicateSavedRequest, executeRequest, getRequestHistory, listSavedRequests, updateSavedRequest } from '../src/services/requestService.js';
 
 test('workspace service forwards all configuration and unwraps API envelopes', async () => {
   const original = api.defaults.adapter;
@@ -34,5 +34,25 @@ test('moving a saved request sends the destination collection and folder to the 
     assert.equal(call.method, 'patch');
     assert.equal(call.url, '/requests/request');
     assert.deepEqual(JSON.parse(call.data), { collectionId: 'target', folderId: null });
+  } finally { api.defaults.adapter = original; }
+});
+
+test('duplicating a collection request preserves assertions, test scripts and documentation', async () => {
+  const original = api.defaults.adapter;
+  let call;
+  api.defaults.adapter = async (config) => {
+    call = config;
+    return { data: { success: true, data: { _id: 'copy' } }, status: 201, statusText: 'Created', headers: {}, config };
+  };
+  try {
+    const request = { name: 'Original', method: 'POST', url: 'https://example.test', bodyType: 'json', assertions: [{ source: 'status', expected: 200 }], script: 'pm.test("ok", () => {});', description: 'Request documentation' };
+    assert.deepEqual(await duplicateSavedRequest(request, 'collection', 'folder', 'Copy'), { _id: 'copy' });
+    const payload = JSON.parse(call.data);
+    assert.equal(payload.name, 'Copy');
+    assert.equal(payload.collectionId, 'collection');
+    assert.equal(payload.folderId, 'folder');
+    assert.deepEqual(payload.assertions, request.assertions);
+    assert.equal(payload.script, request.script);
+    assert.equal(payload.description, request.description);
   } finally { api.defaults.adapter = original; }
 });

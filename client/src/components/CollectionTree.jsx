@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiErrorMessage } from '../services/api.js';
-import { deleteSavedRequest, listSavedRequests, saveRequest, updateSavedRequest } from '../services/requestService.js';
+import { deleteSavedRequest, duplicateSavedRequest, listSavedRequests, updateSavedRequest } from '../services/requestService.js';
 import { folderSubtreeIds, matchingTreeIds } from '../utils/folders.js';
 
-export default function CollectionTree({ onOpen, onNew, onRequestChanged, refresh, selectedRequestId, initialCollectionId, createOnOpen = false, page = false }) {
+export default function CollectionTree({ onOpen, onNew, onRequestChanged, onExport, onDocumentation, refresh, selectedRequestId, initialCollectionId, createOnOpen = false, page = false }) {
   const [collections, setCollections] = useState([]);
   const [requests, setRequests] = useState([]);
   const [expanded, setExpanded] = useState({});
@@ -136,7 +136,7 @@ export default function CollectionTree({ onOpen, onNew, onRequestChanged, refres
     for (const root of roots) await copy(root, renameRoot ? root.parentId || null : null, true);
   }
   async function copyRequest(request, collectionId, folderId, name = request.name) {
-    const copy = await saveRequest(name, request.method, request.url, request.params, request.headers, request.body, request.bodyType, request.authentication, collectionId, folderId);
+    const copy = await duplicateSavedRequest(request, collectionId, folderId, name);
     setRequests((items) => [copy, ...items]);
   }
   async function duplicateFolder(collection, folder) {
@@ -292,7 +292,7 @@ export default function CollectionTree({ onOpen, onNew, onRequestChanged, refres
       const open = isExpanded(collection._id);
       return <div key={collection._id}>
         <div className={`tree-row ${dropTarget === collection._id ? 'drop-target' : ''}`} {...dropHandlers(collection._id)}><button className="tree-item tree-collection" onClick={() => toggle(collection._id)} aria-expanded={open}>{open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}{open ? <FolderOpen size={16} /> : <Folder size={16} />}<span>{collection.name}</span></button>
-          {menu(collection.name, [{ label: 'New request', action: () => onNew(collection._id, null) }, { label: 'New folder', action: () => addFolder(collection) }, ...(page ? [{ label: 'Rename', action: () => editCollection(collection) }, { label: 'Duplicate', action: () => duplicateCollection(collection) }, { label: 'Delete', action: () => deleteCollection(collection) }] : [{ label: 'Manage collection', action: () => navigate(`/collections?selected=${collection._id}`) }])])}
+          {menu(collection.name, [{ label: 'New request', action: () => onNew(collection._id, null) }, { label: 'New folder', action: () => addFolder(collection) }, ...(page ? [{ label: 'Rename', action: () => editCollection(collection) }, { label: 'Duplicate', action: () => duplicateCollection(collection) }, ...(onExport ? [{ label: 'Export Postman', action: () => onExport(collection) }] : []), ...(onDocumentation ? [{ label: 'Documentation', action: () => onDocumentation(collection) }] : []), { label: 'Delete', action: () => deleteCollection(collection) }] : [{ label: 'Manage collection', action: () => navigate(`/collections?selected=${collection._id}`) }])])}
         </div>
         {open && <div className="tree-children">{folderRows(collection)}{requests.filter((request) => request.collectionId === collection._id && !request.folderId && (!matches || matches.requestIds.has(request._id))).map(requestRow)}</div>}
       </div>;

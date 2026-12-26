@@ -1,9 +1,5 @@
 import { useState, useEffect } from 'react';
-<<<<<<< HEAD
-import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, Settings } from 'lucide-react';
-=======
-import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, ChevronDown, Settings, SlidersHorizontal, Shield } from 'lucide-react';
->>>>>>> 04c96c1 (Implement remaining NexProbe platform features)
+import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, Settings, SlidersHorizontal, Shield } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Brand from '../components/Brand.jsx';
 import { useAuth } from '../context/AuthContext.jsx';

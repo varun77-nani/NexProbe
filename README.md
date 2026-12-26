@@ -6,29 +6,17 @@ NexProbe is a focused workspace for testing and managing APIs. Build precise HTT
 
 ## Features
 
-- **Request builder**: Compose HTTP requests with full control over method, URL, headers, parameters, and body content. Support for JSON, raw text, form URL-encoded, and multipart uploads.
+- **Request builder**: Compose HTTP requests with full control over method, URL, headers, parameters, and body content. Supports JSON, raw text, form URL-encoded, and multipart uploads.
 - **Request execution**: Run requests through a secure backend that blocks private and reserved addresses, validates SSL, limits response size to 5 MB, and enforces a 30-second timeout.
-<<<<<<< Updated upstream
-- **Response viewer**: Display responses with status, timing, and size; switch between pretty-printed JSON, raw text, and headers; search content and download raw responses.
-- **Collections and folders**: Organize requests by project or domain with a hierarchical tree view. Create, rename, delete, and manage request collections.
-- **Request history**: Every request is logged with method, URL, status, and time. Search, filter, and reopen past requests in a new tab. Clear history when needed.
-- **Dashboard**: View statistics at a glance—total requests, successful, and failed. See recent request history and access saved collections.
-- **Authentication**: Sign up, sign in, profile management, and optional authenticator-app two-factor authentication. Protected routes require bearer tokens stored in session storage.
-- **Tab-based workspace**: Open multiple requests in tabs with unsaved-changes indicators. Close and rearrange tabs as needed.
-<<<<<<< HEAD
-=======
-- **Response viewer**: Display responses with status, timing, and size; switch between formatted JSON or XML, raw text, and headers; search content and download responses.
+- **Response viewer**: Display response status, timing, and size; switch between formatted JSON or XML, raw text, and headers; search response content and download responses.
 - **Collections and folders**: Organize saved requests in the workspace tree. Create, rename, duplicate, and delete folders and requests; deleting a folder moves its requests to the collection root.
 - **Request history**: Every request is logged with method, URL, status, and time. Search, filter, sort, and reopen past requests in a new tab. Clear history when needed.
 - **Dashboard**: View request statistics, explore daily activity, see recent request history, and access saved collections.
-- **Authentication**: Sign up, sign in, and profile management. Protected routes require bearer tokens stored in session storage.
+- **Authentication**: Sign up, sign in, and profile management, with optional authenticator-app two-factor authentication. Protected routes require bearer tokens stored in session storage.
 - **Tab-based workspace**: Open multiple requests in tabs with unsaved-changes indicators and close tabs as needed.
->>>>>>> Stashed changes
-=======
-- **Testing and performance**: XML and multipart requests, JSON validation/formatting, declarative assertions, isolated JavaScript tests, and bounded performance runs.
-- **Environments and portability**: Development/testing/production variables, Postman v2.1 import/export, and generated collection documentation.
+- **Testing and performance**: XML and multipart requests, JSON validation and formatting, declarative assertions, isolated JavaScript tests, and bounded performance runs.
+- **Environments and portability**: Development, testing, and production variables; Postman v2.1 import/export; and generated collection documentation.
 - **Administration**: Role-based user and activity management. Set `ADMIN_EMAILS` to comma-separated account emails before their initial registration to bootstrap administrators.
->>>>>>> 04c96c1 (Implement remaining NexProbe platform features)
 
 ## Project structure
 

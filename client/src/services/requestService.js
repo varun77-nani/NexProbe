@@ -36,6 +36,11 @@ export const getSavedRequest = async (id) => {
   return response.data.data;
 };
 
+export const duplicateSavedRequest = (request, collectionId, folderId, name = request.name) => saveRequest(
+  name, request.method, request.url, request.params, request.headers, request.body, request.bodyType, request.authentication, collectionId, folderId,
+  { assertions: request.assertions, script: request.script, description: request.description },
+);
+
 export const updateSavedRequest = async (id, data) => {
   const response = await api.patch(`/requests/${id}`, data);
   return response.data.data;

@@ -56,13 +56,14 @@ function ResponseViewer({ response, loading }) {
   }
 
   const rawBody = typeof body === 'string' ? body : JSON.stringify(body);
-<<<<<<< HEAD
-  const displayBody = tab === 'raw' ? rawBody : isJSON ? JSON.stringify(parsedBody, null, 2) : formatXml(rawBody);
-=======
-  const formatXml = (text) => text.replace(/>\s*</g, '>\n<').split('\n').map((line, index, all) => { const depth = all.slice(0,index).reduce((value,item) => value + (item.match(/<[^/!][^>]*>/g) || []).filter((tag) => !tag.endsWith('/>')).length - (item.match(/<\//g) || []).length, 0); return '  '.repeat(Math.max(0,depth - (line.trim().startsWith('</') ? 1 : 0))) + line.trim(); }).join('\n');
-  const displayBody = tab === 'raw' ? rawBody : isJSON ? JSON.stringify(parsedBody, null, 2) : /xml/i.test(headers['content-type'] || '') ? formatXml(rawBody) : rawBody;
->>>>>>> 04c96c1 (Implement remaining NexProbe platform features)
-  
+  const displayBody =
+    tab === 'raw'
+      ? rawBody
+      : isJSON
+        ? JSON.stringify(parsedBody, null, 2)
+        : /xml/i.test(headers['content-type'] || '')
+          ? formatXml(rawBody)
+          : rawBody;
   let filteredBody = displayBody;
   if (searchTerm) {
     const lines = displayBody.split('\n');
