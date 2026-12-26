@@ -23,3 +23,15 @@ test('marketing styles scope responsive rules and preserve reduced motion', asyn
   assert.match(styles, /prefers-reduced-motion: reduce/);
   assert.match(styles, /\.landing-site \{/);
 });
+
+test('all legal routes use the shared contact section with both email links', async () => {
+  const routes = await source('App.jsx');
+  const legal = await source('pages/LegalPage.jsx');
+  for (const type of ['privacy-policy', 'cookie-policy', 'terms-and-conditions']) {
+    assert.match(routes, new RegExp(`path="/${type}" element=\\{<LegalPage type="${type}"`));
+  }
+  for (const email of ['anumarivarun@gmail.com', 'dheerajkotla7@gmail.com']) {
+    assert.ok(legal.includes(`<a href="mailto:${email}">${email}</a>`));
+  }
+  assert.doesNotMatch(legal, /privacy@example\.com/);
+});
