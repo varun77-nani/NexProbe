@@ -16,7 +16,7 @@ NexProbe is a focused workspace for testing and managing APIs. Build precise HTT
 - **Tab-based workspace**: Open multiple requests in tabs with unsaved-changes indicators and close tabs as needed.
 - **Testing and performance**: XML and multipart requests, JSON validation and formatting, declarative assertions, isolated JavaScript tests, and bounded performance runs.
 - **Environments and portability**: Development, testing, and production variables; Postman v2.1 import/export; and generated collection documentation.
-- **Administration**: Role-based user and activity management. Set `ADMIN_EMAILS` to comma-separated account emails before their initial registration to bootstrap administrators.
+- **Administration**: Role-based user, collection and activity management. Set `ADMIN_EMAILS` to comma-separated account emails before their initial registration to bootstrap administrators.
 
 ## Project structure
 
@@ -186,6 +186,9 @@ password or commit these values to Git. Restart the backend after editing
 - `GET /api/collections/:id/export` - Export Postman v2.1 (protected)
 - `GET /api/collections/:id/documentation` - Generate Markdown documentation (protected)
 - `GET /api/admin/users`, `PATCH /api/admin/users/:id`, `GET /api/admin/activity` - Administrator-only user and activity management
+- `GET /api/admin/collections` - List all collections with owner, folder and request counts; optional `search`, `userId` and `sort` (`newest`, `oldest`, `name`) filters (administrator only)
+- `GET /api/admin/collections/:id` - Inspect collection ownership, folder hierarchy and safe saved-request metadata (administrator only)
+- `DELETE /api/admin/collections/:id` - Delete a collection and folders, keeping saved requests with their original owner (administrator only); inspection and deletion are logged
 
 Request execution accepts optional `assertions` (`source`: `status`, `header`, `body`, or `text`; `path`, `operator`, `expected`) and `script`. Scripts support `pm.test(name, fn)`, `pm.response.code`, `pm.response.json()`, `pm.response.text()`, and `pm.expect(value).to.equal(...)`. Each script is isolated in a resource-limited worker and VM, with a short timeout and no host APIs. Request URLs, headers, parameters, authentication and bodies support `{{VARIABLE}}`; select an environment in the workspace. Performance runs are limited to 100 iterations and 10 concurrent requests and return min/max/average/P50/P95/P99 statistics.
 

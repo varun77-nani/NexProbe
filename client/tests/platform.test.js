@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApiClient } from '../src/services/api.js';
-import { createEnvironment, deleteEnvironment, exportCollection, getAdminActivity, getCollectionDocumentation, importCollection, listAdminUsers, listEnvironments, updateAdminUser, updateEnvironment } from '../src/services/platformService.js';
+import { createEnvironment, deleteAdminCollection, deleteEnvironment, exportCollection, getAdminActivity, getAdminCollection, getCollectionDocumentation, importCollection, listAdminCollections, listAdminUsers, listEnvironments, updateAdminUser, updateEnvironment } from '../src/services/platformService.js';
+import { adminCollectionTree } from '../src/utils/adminCollections.js';
 
 function mockClient() {
   const client = createApiClient();
@@ -50,4 +51,27 @@ test('platform helpers preserve unwrapped API data', async () => {
   const client = createApiClient();
   client.defaults.adapter = async (config) => ({ data: '# Documentation', status: 200, statusText: 'OK', headers: {}, config });
   assert.equal(await getCollectionDocumentation('collection-id', client), '# Documentation');
+});
+
+test('admin collection helpers scope requests, forward filters and preserve inspection cancellation', async () => {
+  const { client, calls } = mockClient();
+  const controller = new AbortController();
+  await listAdminCollections({ search: 'api', userId: 'owner', sort: 'name' }, { signal: controller.signal }, client);
+  await getAdminCollection('collection/id', { signal: controller.signal }, client);
+  await deleteAdminCollection('collection/id', client);
+  assert.deepEqual(calls.map(({ method, url }) => [method, url]), [['get', '/admin/collections'], ['get', '/admin/collections/collection%2Fid'], ['delete', '/admin/collections/collection%2Fid']]);
+  assert.deepEqual(calls[0].params, { search: 'api', userId: 'owner', sort: 'name' });
+  assert.equal(calls[0].signal, controller.signal);
+  assert.equal(calls[1].signal, controller.signal);
+});
+
+test('admin collection inspection builds nested folder trees safely', () => {
+  const folders = [{ _id: 'b', name: 'Child', parentId: 'a' }, { _id: 'a', name: 'Root' }, { _id: 'c', name: 'Missing parent', parentId: 'missing' }, { _id: 'd', name: 'Cycle', parentId: 'e' }, { _id: 'e', name: 'Cycle two', parentId: 'd' }];
+  const tree = adminCollectionTree(folders);
+  assert.equal(tree[0].name, 'Root');
+  assert.equal(tree[0].children[0].name, 'Child');
+  assert.equal(tree[1].name, 'Missing parent');
+  assert.equal(tree[2].name, 'Cycle');
+  assert.equal(tree[2].children[0].name, 'Cycle two');
+  assert.equal(tree[2].children[0].children.length, 0);
 });

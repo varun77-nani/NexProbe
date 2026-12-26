@@ -833,6 +833,12 @@ p { margin: 0; }
   .collection-folders summary { cursor: pointer; }
   .collection-folders summary .btn { margin-left: 6px; padding: 2px 5px; min-height: 22px; }
   .collection-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .admin-collection-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+  .admin-collection-filters .form-field { flex: 1 1 180px; margin: 0; }
+  .admin-inspection { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .admin-inspection ul { padding-left: 20px; }
+  .admin-inspection li { margin: 10px 0; overflow-wrap: anywhere; }
+  .admin-inspection h4 { margin: 14px 0 6px; }
   .collection-docs { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
   .platform-form { display: grid; gap: 10px; max-width: 650px; margin: 18px 0; }
   .platform-form .form-field { margin: 0; }

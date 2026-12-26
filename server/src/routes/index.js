@@ -15,7 +15,7 @@ import {
   clearHistoryHandler,
   performanceHandler,
 } from '../controllers/requestController.js';
-import { adminActivityHandler, adminUpdateUserHandler, adminUsersHandler, deleteEnvironmentHandler, documentationHandler, exportCollectionHandler, importCollectionHandler, listEnvironmentsHandler, saveEnvironmentHandler } from '../controllers/platformController.js';
+import { adminActivityHandler, adminCollectionHandler, adminCollectionsHandler, adminDeleteCollectionHandler, adminUpdateUserHandler, adminUsersHandler, deleteEnvironmentHandler, documentationHandler, exportCollectionHandler, importCollectionHandler, listEnvironmentsHandler, saveEnvironmentHandler } from '../controllers/platformController.js';
 import { createPlatformHandlers } from '../controllers/platformController.js';
 import { createRequestHandlers } from '../controllers/requestController.js';
 import {
@@ -82,6 +82,9 @@ export function createApiRouter(getDatabaseStatus, auth, dashboard, { platform =
   router.get('/admin/users', protectedRoute, platform.users ? platformHandlers.adminUsers : adminUsersHandler);
   router.patch('/admin/users/:id', protectedRoute, platform.users ? platformHandlers.adminUpdateUser : adminUpdateUserHandler);
   router.get('/admin/activity', protectedRoute, platform.activities ? platformHandlers.adminActivity : adminActivityHandler);
+  router.get('/admin/collections', protectedRoute, platform.collections ? platformHandlers.adminCollections : adminCollectionsHandler);
+  router.get('/admin/collections/:id', protectedRoute, platform.collections ? platformHandlers.adminCollection : adminCollectionHandler);
+  router.delete('/admin/collections/:id', protectedRoute, platform.collections ? platformHandlers.adminDeleteCollection : adminDeleteCollectionHandler);
   
   return router;
 }

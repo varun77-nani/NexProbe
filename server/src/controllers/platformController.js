@@ -4,7 +4,7 @@ import { Environment } from '../models/Environment.js';
 import { PlatformActivity } from '../models/PlatformActivity.js';
 import { SavedRequest } from '../models/SavedRequest.js';
 import { User } from '../models/User.js';
-import { bodyCredentials, credentials, protect, reveal } from '../services/credentialService.js';
+import { bodyCredentials, credentials, protect, reveal, safeFields, safeUrl } from '../services/credentialService.js';
 import { environmentFields, exportPostman, generateDocumentation, importPostman, publicEnvironment } from '../services/platformService.js';
 import { HttpError } from '../utils/httpError.js';
 
@@ -60,6 +60,35 @@ function savedRequest(request) {
   return { ...data, headers: credentials(data.headers instanceof Map ? Object.fromEntries(data.headers) : data.headers, reveal), authentication: requestCredentials(data.authentication, reveal), body: bodyCredentials(data.body, reveal) };
 }
 
+function adminCollection(collection, owner) {
+  const data = plain(collection);
+  if (!data) return data;
+  const user = plain(owner);
+  return { _id: data._id || data.id, name: data.name, description: data.description || '', createdAt: data.createdAt, userId: data.userId, owner: user ? { id: String(user._id || user.id), name: user.name, email: user.email } : null, folders: (data.folders || []).map((folder) => { const value = plain(folder); return { _id: value._id || value.id, name: value.name, parentId: value.parentId || null }; }) };
+}
+
+function adminRequest(request) {
+  const data = plain(request);
+  const auth = data.authentication || {};
+  const params = safeFields(data.params instanceof Map ? Object.fromEntries(data.params) : data.params);
+  if (auth.apiKeyLocation === 'query' && auth.apiKeyName) delete params[auth.apiKeyName];
+  let url = safeUrl(data.url);
+  if (auth.apiKeyLocation === 'query' && auth.apiKeyName) {
+    try { const target = new URL(url); target.searchParams.delete(auth.apiKeyName); url = target.toString(); } catch { /* Invalid or templated URLs are already sanitized by safeUrl. */ }
+  }
+  return { _id: data._id || data.id, name: data.name, method: data.method, url, description: data.description || '', bodyType: data.bodyType, folderId: data.folderId || null, collectionId: data.collectionId || null, createdAt: data.createdAt, params, headers: safeFields(data.headers instanceof Map ? Object.fromEntries(data.headers) : data.headers, auth), authentication: auth.type || 'none' };
+}
+
+function adminCollectionFilters(query = {}) {
+  if (query.search !== undefined && (typeof query.search !== 'string' || query.search.length > 200)) throw new HttpError(400, 'Search must be text up to 200 characters.');
+  if (query.sort !== undefined && !['newest', 'oldest', 'name'].includes(query.sort)) throw new HttpError(400, 'Sort must be newest, oldest or name.');
+  const filter = {};
+  if (query.userId) filter.userId = identifier(query.userId);
+  return filter;
+}
+
+function escapeSearch(value) { return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
 export function createPlatformHandlers({ environments = Environment, activities = PlatformActivity, users = User, collections = Collection, requests = SavedRequest } = {}) {
   async function collectionFor(userId, collectionId) {
     const collection = await collections.findOne({ _id: identifier(collectionId), userId });
@@ -71,13 +100,29 @@ export function createPlatformHandlers({ environments = Environment, activities 
     if (!environment) throw new HttpError(404, 'Environment not found.');
     return environment;
   }
-  async function log(userId, action, targetId) {
+  async function log(userId, action, targetId, details) {
     if (typeof activities.create !== 'function') return;
-    await activities.create({ userId, action, ...(targetId && { targetId }) });
+    await activities.create({ userId, action, ...(targetId && { targetId }), ...(details && { details }) });
   }
   async function listRequests(userId, collectionId) {
     const query = requests.find({ userId, collectionId });
     return await ordered(query, 'createdAt', 1);
+  }
+  async function adminOwners(ids) {
+    const unique = [...new Set(ids.filter(Boolean).map(String))];
+    if (!unique.length) return new Map();
+    const query = users.find({ _id: { $in: unique } });
+    const data = await ordered(typeof query?.select === 'function' ? query.select('name email') : query);
+    return new Map(data.map((item) => { const user = plain(item); return [String(user._id || user.id), user]; }));
+  }
+  async function adminCollectionFor(id) {
+    const collection = await collections.findOne({ _id: identifier(id) });
+    if (!collection) throw new HttpError(404, 'Collection not found.');
+    return plain(collection);
+  }
+  async function adminRequests(collection) {
+    const query = requests.find({ collectionId: collection._id || collection.id, userId: collection.userId }, 'name method url folderId collectionId userId description bodyType headers params authentication.type authentication.apiKeyName authentication.apiKeyLocation createdAt');
+    return (await ordered(query, 'createdAt', 1)).map(adminRequest);
   }
   return {
     async listEnvironments(req, res) {
@@ -180,6 +225,57 @@ export function createPlatformHandlers({ environments = Environment, activities 
       const data = await ordered(activities.find({}));
       return res.json(result(data.map(safeActivity)));
     },
+    async adminCollections(req, res) {
+      admin(req);
+      const filter = adminCollectionFilters(req.query);
+      const search = req.query?.search?.trim();
+      if (search) {
+        const regex = new RegExp(escapeSearch(search), 'i');
+        const matchingUsers = await ordered(users.find({ $or: [{ name: regex }, { email: regex }] }, 'name email'));
+        const userIds = matchingUsers.map((item) => { const data = plain(item); return data._id || data.id; });
+        if (filter.userId) {
+          if (!userIds.some((id) => String(id) === String(filter.userId))) filter.$or = [{ name: regex }, { description: regex }];
+        } else {
+          filter.$or = [{ name: regex }, { description: regex }, ...(userIds.length ? [{ userId: { $in: userIds } }] : [])];
+        }
+      }
+      const sort = req.query?.sort === 'name' ? { name: 1 } : { createdAt: req.query?.sort === 'oldest' ? 1 : -1 };
+      const query = collections.find(filter);
+      const data = await (typeof query?.sort === 'function' ? query.sort(sort) : query);
+      const owners = await adminOwners(data.map((item) => plain(item).userId));
+      const ids = data.map((item) => { const value = plain(item); return value._id || value.id; });
+      const counts = new Map();
+      if (ids.length) {
+        const query = requests.find({ collectionId: { $in: ids } }, 'collectionId userId');
+        const items = await ordered(query);
+        for (const item of items) {
+          const data = plain(item);
+          const id = String(data.collectionId);
+          counts.set(id, (counts.get(id) || 0) + 1);
+        }
+      }
+      return res.json(result(data.map((item) => { const collection = plain(item); const id = collection._id || collection.id; return { ...adminCollection(collection, owners.get(String(collection.userId))), requestCount: counts.get(String(id)) || 0 }; })));
+    },
+    async adminCollection(req, res) {
+      admin(req);
+      const collection = await adminCollectionFor(param(req, 'collectionId', 'id'));
+      const owners = await adminOwners([collection.userId]);
+      const data = await adminRequests(collection);
+      await log(owner(req), 'admin.collection.view', collection._id || collection.id, { collectionName: collection.name, ownerId: String(collection.userId) });
+      return res.json(result({ ...adminCollection(collection, owners.get(String(collection.userId))), requests: data, requestCount: data.length }));
+    },
+    async adminDeleteCollection(req, res) {
+      admin(req);
+      const collection = await adminCollectionFor(param(req, 'collectionId', 'id'));
+      const id = collection._id || collection.id;
+      const ownerId = collection.userId;
+      const data = await adminRequests(collection);
+      await requests.updateMany({ collectionId: id, userId: ownerId }, { $set: { collectionId: null, folderId: null } });
+      const deleted = await collections.deleteOne({ _id: id, userId: ownerId });
+      if (deleted.deletedCount === 0) throw new HttpError(404, 'Collection not found.');
+      await log(owner(req), 'admin.collection.delete', id, { collectionName: collection.name, ownerId: String(ownerId), folderCount: (collection.folders || []).length, requestCount: data.length });
+      return res.json({ success: true });
+    },
   };
 }
 
@@ -193,3 +289,6 @@ export const documentationHandler = handlers.documentation;
 export const adminUsersHandler = handlers.adminUsers;
 export const adminUpdateUserHandler = handlers.adminUpdateUser;
 export const adminActivityHandler = handlers.adminActivity;
+export const adminCollectionsHandler = handlers.adminCollections;
+export const adminCollectionHandler = handlers.adminCollection;
+export const adminDeleteCollectionHandler = handlers.adminDeleteCollection;

@@ -32,6 +32,18 @@ export async function getAdminActivity(options = {}, client = api) {
   return payload(await client.get('/admin/activity', options));
 }
 
+export async function listAdminCollections(filters = {}, options = {}, client = api) {
+  return payload(await client.get('/admin/collections', { ...options, params: filters }));
+}
+
+export async function getAdminCollection(id, options = {}, client = api) {
+  return payload(await client.get(`/admin/collections/${encodeURIComponent(id)}`, options));
+}
+
+export async function deleteAdminCollection(id, client = api) {
+  return payload(await client.delete(`/admin/collections/${encodeURIComponent(id)}`));
+}
+
 export async function importCollection(collection, client = api) {
   return payload(await client.post('/collections/import', { collection }));
 }
