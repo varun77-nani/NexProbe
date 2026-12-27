@@ -10,7 +10,7 @@ export const executeRequest = async (method, url, headers = {}, body = null, par
     bodyType,
     authentication,
     ...options,
-  });
+  }, { timeout: 45000 });
   return response.data.data;
 };
 

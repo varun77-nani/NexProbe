@@ -5,6 +5,7 @@ import http from 'node:http';
 import { buildRequest, executeRequest, inspectResponseBody, isPrivateIP, resolveAndValidateHost, validateURL, validateXml } from '../src/services/requestExecutor.js';
 import { createRequestHandlers } from '../src/controllers/requestController.js';
 import { createCollectionHandlers } from '../src/controllers/collectionController.js';
+import { SavedRequest } from '../src/models/SavedRequest.js';
 import { createRateLimiter } from '../src/middleware/rateLimit.js';
 import { reveal } from '../src/services/credentialService.js';
 import { createApp } from '../src/app.js';
@@ -200,6 +201,20 @@ test('collections scope lookups by user and detach requests instead of deleting 
   assert.deepEqual(await handlers.remove({ user: { id: userId }, params: { id: userId } }, response), { success: true });
   assert.equal(calls[0].userId, userId);
   assert.deepEqual(calls[1][1], { $set: { collectionId: null, folderId: null } });
+});
+
+test('adding folders keeps existing folder IDs valid when detaching deleted folders', async () => {
+  const folderId = '000000000000000000000002';
+  const collection = { _id: userId, folders: [{ _id: folderId, name: 'Existing', parentId: null }], async save() {} };
+  let filter;
+  const handlers = createCollectionHandlers({
+    collections: { findOne: async () => collection },
+    requests: { updateMany: async (value) => { filter = value; SavedRequest.find(value).cast(SavedRequest); } },
+  });
+  const folders = [...collection.folders, { name: 'New folder', parentId: null }];
+  const response = await handlers.update({ user: { id: userId }, params: { id: userId }, body: { folders } }, { json: (data) => data });
+  assert.deepEqual(filter.folderId.$nin, [folderId]);
+  assert.equal(response.data.folders[1].name, 'New folder');
 });
 
 test('rate limiting exposes a retry delay and resets after the window', () => {

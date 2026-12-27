@@ -63,7 +63,7 @@ export function createCollectionHandlers({ collections = Collection, requests = 
             parent = data.folders.find((item) => String(item._id) === String(parent))?.parentId;
           }
         }
-        const retained = new Set(data.folders.map((folder) => String(folder._id)).filter(Boolean));
+        const retained = new Set(data.folders.filter((folder) => folder._id).map((folder) => String(folder._id)));
         await requests.updateMany({ userId: req.user.id, collectionId: collection._id, folderId: { $nin: [...retained] } }, { $set: { folderId: null } });
         collection.folders = data.folders;
       }

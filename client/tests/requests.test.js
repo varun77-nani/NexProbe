@@ -14,6 +14,7 @@ test('workspace service forwards all configuration and unwraps API envelopes', a
   try {
     const result = await executeRequest('POST', 'https://example.test', { Accept: 'application/json' }, [{ key: 'name', value: 'Ada' }], { page: '2' }, 'form-urlencoded', { type: 'basic', basicUsername: 'Ada' });
     assert.deepEqual(result, { status: 200, body: 'ok' });
+    assert.equal(calls[0].timeout, 45000);
     assert.deepEqual(JSON.parse(calls[0].data), { method: 'POST', url: 'https://example.test', headers: { Accept: 'application/json' }, body: [{ key: 'name', value: 'Ada' }], params: { page: '2' }, bodyType: 'form-urlencoded', authentication: { type: 'basic', basicUsername: 'Ada' } });
     assert.deepEqual(await listSavedRequests('collection'), []);
     assert.deepEqual(calls[1].params, { collectionId: 'collection' });
