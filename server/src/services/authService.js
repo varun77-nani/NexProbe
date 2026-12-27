@@ -134,6 +134,7 @@ export function createAuthService({
 
   return {
     verify: (token) => verifyToken(token, secret),
+    passwordResetStatus() { return { configured: passwordReset.configured, provider: passwordReset.provider || null, fallback: passwordReset.fallback || null }; },
     async register(body) {
       const data = validateRegistration(body);
       if (await users.findByEmail(data.email)) throw new HttpError(409, 'An account with this email already exists.');
@@ -158,8 +159,11 @@ export function createAuthService({
     async setupTwoFactor(id, password) {
       const user = await securityUser(id);
       if (user.twoFactorSecret) throw new HttpError(409, 'Two-factor authentication is already enabled.');
-      if (!user.password) throw new HttpError(409, 'Set a NexProbe password using Forgot password before enabling two-factor authentication.');
-      if (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72 || !await bcrypt.compare(password, user.password)) throw new HttpError(422, 'Enter your current password.', { password: 'Enter your current password.' });
+      if (user.password) {
+        if (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72 || !await bcrypt.compare(password, user.password)) throw new HttpError(422, 'Enter your current password.', { password: 'Enter your current password.' });
+      } else if (!user.firebaseUid) {
+        throw new HttpError(409, 'A NexProbe password is required to set up the authenticator.');
+      }
       const value = createTwoFactorSecret();
       const pending = twoFactor.encrypt(value);
       const saved = await users.setTwoFactorPending(id, pending, new Date(now() + 10 * 60 * 1000));

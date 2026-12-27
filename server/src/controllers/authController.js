@@ -35,6 +35,9 @@ export function createAuthController(auth, getStatus) {
       databaseReady();
       return response.json({ success: true, data: await auth.forgotPassword(request.body) });
     },
+    passwordResetStatus(_request, response) {
+      return response.json({ success: true, data: auth.passwordResetStatus() });
+    },
     async resetPassword(request, response) {
       databaseReady();
       return response.json({ success: true, data: await auth.resetPassword(request.body) });

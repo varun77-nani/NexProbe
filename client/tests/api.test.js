@@ -134,7 +134,8 @@ test('password reset tolerates hosted cold starts and identifies a missing API p
   };
   await forgotPassword('user@example.test', client);
   await resetPassword('token', 'new-password', client);
-  assert.deepEqual(calls.map(({ url, timeout }) => [url, timeout]), [['/auth/forgot-password', 60000], ['/auth/reset-password', 60000]]);
+  assert.deepEqual(calls.map(({ url, timeout }) => [url, timeout]), [['/auth/forgot-password', 90000], ['/auth/reset-password', 60000]]);
+  assert.match(apiErrorMessage({ request: {}, code: 'ECONNABORTED' }), /waking up/);
   assert.match(apiErrorMessage({ request: {}, response: { status: 404, data: '<!doctype html><html></html>' } }), /VITE_API_URL/);
   assert.match(apiErrorMessage({ request: {} }), /CLIENT_URL/);
   assert.equal(apiErrorMessage({ request: {}, response: { status: 503, data: { message: 'Email is not configured.' } } }), 'Email is not configured.');

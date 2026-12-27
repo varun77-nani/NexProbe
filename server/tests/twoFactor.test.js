@@ -84,6 +84,17 @@ test('authenticator setup requires a password, protects the secret and returns o
   await assert.rejects(fixture.auth.setupTwoFactor(id, 'CorrectHorse42'), (error) => error.status === 409);
 });
 
+test('Google-only accounts can set up the authenticator without a local password', async () => {
+  const fixture = fixtureFactory();
+  fixture.records.set(id, { id, email: 'ada@example.com', name: 'Ada', firebaseUid: 'firebase' });
+  const setup = await fixture.auth.setupTwoFactor(id);
+  assert.match(setup.secret, /^[A-Z2-7]{32}$/);
+  const enabled = await fixture.auth.enableTwoFactor(id, codeFor(setup.secret, Math.floor(now / 30000)));
+  assert.equal(enabled.user.twoFactorEnabled, true);
+  fixture.records.set(id, { id, email: 'ada@example.com', name: 'Ada' });
+  await assert.rejects(fixture.auth.setupTwoFactor(id), (error) => error.status === 409);
+});
+
 test('password and Google sign-in require a single-use challenge that cannot access protected routes', async () => {
   const fixture = fixtureFactory();
   await account(fixture);

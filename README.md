@@ -82,6 +82,7 @@ Both packages use ES modules.
 - `ADMIN_EMAILS` - Comma-separated emails granted the admin role at registration (empty by default); never expose this as a frontend variable
 - `GOOGLE_APPLICATION_CREDENTIALS` - Optional path to an Application Default Credentials file when required by your deployment
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` - SMTP settings for local password reset emails
+- `RESEND_API_KEY`, `RESEND_FROM` - Optional HTTPS email delivery; `RESEND_FROM` must be from a domain verified in Resend. When set, it takes priority over SMTP.
 
 **Client (`client/.env`)**
 - `VITE_API_URL` - API base path (default: `/api` for same-origin proxy)
@@ -125,6 +126,12 @@ overwritten. Google sign-in does not require a separate email verification step.
   credentials, reset requests return an explicit configuration/delivery error.
   The backend health endpoint is `/api/health`; password reset is
   `/api/auth/forgot-password`. A static frontend alone cannot serve these routes.
+- Render free services can block outbound SMTP. For reliable delivery, set
+  `RESEND_API_KEY` and `RESEND_FROM` on the backend and redeploy. Use a sender
+  on a verified domain (for example, `NexProbe <no-reply@your-domain.com>`).
+  If SMTP is also configured, it is tried as a fallback when Resend fails.
+  Check `GET /api/auth/forgot-password/status` to verify that the deployed
+  backend reports `configured: true` and `provider: "resend"` without exposing secrets.
 - On the **frontend** service (for example, a Render Static Site), set
   `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` and
   `VITE_FIREBASE_PROJECT_ID` in the Render environment. These are public Firebase

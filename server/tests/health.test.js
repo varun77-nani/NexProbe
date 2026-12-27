@@ -73,8 +73,7 @@ test('same-origin production serves the frontend without hiding API errors', asy
   const base = `http://127.0.0.1:${app.address().port}`;
   try {
     assert.equal((await fetch(`${base}/`)).status, 200);
-    assert.match(await (await fetch(`${base}/forgot-password`)).text(), /NexProbe fixture/);
-    assert.match(await (await fetch(`${base}/reset-password?token=fixture`)).text(), /NexProbe fixture/);
+    assert.match(await (await fetch(`${base}/signin`)).text(), /NexProbe fixture/);
     assert.equal(await (await fetch(`${base}/assets/app.js`)).text(), 'fixture');
     const missing = await fetch(`${base}/api/missing`);
     assert.equal(missing.status, 404);
@@ -84,4 +83,15 @@ test('same-origin production serves the frontend without hiding API errors', asy
     await new Promise((resolve) => app.close(resolve));
     await rm(staticDir, { recursive: true, force: true });
   }
+});
+
+test('removed password reset endpoints are unavailable', async () => {
+  const app = createApp({ getStatus: () => 'connected', auth: { passwordResetStatus: () => ({ configured: true, provider: 'resend' }) } }).listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  try {
+    const base = `http://127.0.0.1:${app.address().port}/api/auth`;
+    assert.equal((await fetch(`${base}/forgot-password/status`)).status, 404);
+    assert.equal((await fetch(`${base}/forgot-password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 404);
+    assert.equal((await fetch(`${base}/reset-password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 404);
+  } finally { await new Promise((resolve) => app.close(resolve)); }
 });
