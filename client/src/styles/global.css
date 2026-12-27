@@ -1378,6 +1378,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .response-pane.empty-state { min-height: 390px; }
 .response-meta { align-items: center; flex-wrap: wrap; color: var(--muted); }
 .response-meta .meta-item { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.response-meta .status-badge { white-space: normal; text-align: left; }
+.response-status-category { font-size: 12px; font-weight: 600; }
+.response-status-description { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.status-badge.status-neutral { color: var(--muted); background: var(--bg); }
 .response-tabs { margin-bottom: 14px; }
 .response-toolbar { gap: 12px; }
 .search-box { min-height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--muted); }

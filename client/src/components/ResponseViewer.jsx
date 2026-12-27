@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Copy, Download, Search } from 'lucide-react';
-import { responseFormat } from '../utils/response.js';
+import { responseFormat, responseStatus } from '../utils/response.js';
 
 function ResponseViewer({ response, loading }) {
   const [tab, setTab] = useState('pretty');
@@ -43,7 +43,7 @@ function ResponseViewer({ response, loading }) {
   }
 
   const { status, headers = {}, body = '', time = 0, size = 0 } = response;
-  const statusClass = status >= 200 && status < 400 ? 'success' : status >= 400 ? 'error' : 'info';
+  const statusInfo = responseStatus(status);
   
   const rawBody = typeof body === 'string' ? body : body == null ? '' : JSON.stringify(body);
   const formatted = responseFormat(body, headers, response.bodyValidation);
@@ -84,7 +84,8 @@ function ResponseViewer({ response, loading }) {
     <div className="response-pane">
       <div className="response-header">
         <div className="response-meta">
-          <span className={`status-badge ${statusClass}`}>{status}</span>
+          <span className={`status-badge ${statusInfo.className}`}>{statusInfo.label}</span>
+          {statusInfo.category && <span className="response-status-category">{statusInfo.category}</span>}
           <span className="meta-item">{time}ms</span>
           <span className="meta-item">{(size / 1024).toFixed(2)} KB</span>
         </div>
@@ -110,6 +111,8 @@ function ResponseViewer({ response, loading }) {
           {(response.assertions || response.tests) && <button className={`tab-btn ${tab === 'tests' ? 'active' : ''}`} onClick={() => setTab('tests')}>Tests</button>}
         </div>
       </div>
+
+      <p className="response-status-description">{statusInfo.explanation}</p>
 
       {formatted.valid === false && (
         <p className="form-error response-warning" role="alert">
