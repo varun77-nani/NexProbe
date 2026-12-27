@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiErrorMessage, disableTwoFactor, enableTwoFactor, setupTwoFactor } from '../services/api.js';
@@ -32,7 +31,7 @@ export default function SettingsPage() {
     setError('');
     setMessage('');
     try {
-      const result = await setupTwoFactor(password);
+      const result = await setupTwoFactor(user.hasPassword === false ? undefined : password);
       setSetup(result.data);
       setPassword('');
     } catch (failure) { setError(apiErrorMessage(failure)); }
@@ -85,8 +84,7 @@ export default function SettingsPage() {
       <p className="firebase-note">Use Google Authenticator or another authenticator app to add a second sign-in verification step.</p>
 
       {!user.twoFactorEnabled && !setup && <form onSubmit={start}>
-        <div className="form-field"><label htmlFor="security-password">Current password</label><div className="password-control"><input id="security-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></div>
-        {user.hasPassword === false && <p className="firebase-note">If you signed in with Google and have no NexProbe password, <Link to="/forgot-password">set a password first</Link>.</p>}
+        {user.hasPassword !== false && <div className="form-field"><label htmlFor="security-password">Current password</label><div className="password-control"><input id="security-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></div>}
         <button className="btn primary security-submit" disabled={busy}>{busy ? 'Please wait...' : 'Set up authenticator'}</button>
       </form>}
 

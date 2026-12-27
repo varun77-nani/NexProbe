@@ -81,8 +81,6 @@ Both packages use ES modules.
 - `FIREBASE_PROJECT_ID` - Firebase project ID for server-side ID token verification
 - `ADMIN_EMAILS` - Comma-separated emails granted the admin role at registration (empty by default); never expose this as a frontend variable
 - `GOOGLE_APPLICATION_CREDENTIALS` - Optional path to an Application Default Credentials file when required by your deployment
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` - SMTP settings for local password reset emails
-- `RESEND_API_KEY`, `RESEND_FROM` - Optional HTTPS email delivery; `RESEND_FROM` must be from a domain verified in Resend. When set, it takes priority over SMTP.
 
 **Client (`client/.env`)**
 - `VITE_API_URL` - API base path (default: `/api` for same-origin proxy)
@@ -119,19 +117,7 @@ overwritten. Google sign-in does not require a separate email verification step.
   origin, so `/api` works without a separate frontend URL or proxy. Set the
   MongoDB connection when prompted; the generated JWT secret must remain stable
   across deploys. Render supplies `RENDER_EXTERNAL_URL`, which NexProbe uses for
-  password-reset links and CORS unless `CLIENT_URL` is explicitly set.
-- Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`,
-  `SMTP_PASSWORD` and `SMTP_FROM` on that service to send reset emails. The
-  Render Blueprint prompts for these mail settings; without valid SMTP
-  credentials, reset requests return an explicit configuration/delivery error.
-  The backend health endpoint is `/api/health`; password reset is
-  `/api/auth/forgot-password`. A static frontend alone cannot serve these routes.
-- Render free services can block outbound SMTP. For reliable delivery, set
-  `RESEND_API_KEY` and `RESEND_FROM` on the backend and redeploy. Use a sender
-  on a verified domain (for example, `NexProbe <no-reply@your-domain.com>`).
-  If SMTP is also configured, it is tried as a fallback when Resend fails.
-  Check `GET /api/auth/forgot-password/status` to verify that the deployed
-  backend reports `configured: true` and `provider: "resend"` without exposing secrets.
+  CORS unless `CLIENT_URL` is explicitly set. The backend health endpoint is `/api/health`.
 - On the **frontend** service (for example, a Render Static Site), set
   `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` and
   `VITE_FIREBASE_PROJECT_ID` in the Render environment. These are public Firebase
@@ -161,11 +147,11 @@ overwritten. Google sign-in does not require a separate email verification step.
 ## Two-factor authentication
 
 Open **Settings → Security** to set up the optional authenticator. Enter your
-current NexProbe password, scan the QR code with Google Authenticator or another
+current NexProbe password if you have one, scan the QR code with Google Authenticator or another
 TOTP authenticator app (or enter the setup key manually), and confirm a 6-digit
 code. Save the recovery codes displayed once after setup; each can be used once
-if you lose access to the app. If you signed in with Google and have no NexProbe
-password, use **Forgot password?** to set one before setup.
+if you lose access to the app. Google-only accounts can set up the authenticator
+without first creating a NexProbe password.
 
 After enabling it, password and Google sign-in both require a 6-digit
 authenticator code or a recovery code before an access token is issued. The
@@ -173,17 +159,7 @@ verification expires after five minutes. Disable it in Settings by confirming
 an authenticator or unused recovery code. This feature does not require Firebase
 configuration or a separate email service.
 
-The sign-in page also includes **Forgot password?** for local NexProbe accounts.
-Set the SMTP values above to send reset links; the application reports a clear
-error when email delivery is not configured. Links expire after 30 minutes and
-are single-use.
-
-For Gmail SMTP, use `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`,
-`SMTP_SECURE=false`, and set `SMTP_USER` to your Gmail address and
-`SMTP_PASSWORD` to a Gmail app password (requires 2-Step Verification).
-`SMTP_FROM` is optional when `SMTP_USER` is set. Do not use your normal Gmail
-password or commit these values to Git. Restart the backend after editing
-`server/.env`.
+Forgot-password and email-based reset links are not available.
 
 ## API endpoints
 

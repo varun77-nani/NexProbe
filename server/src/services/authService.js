@@ -6,7 +6,6 @@ import { User, publicUser } from '../models/User.js';
 import { TwoFactorChallenge } from '../models/TwoFactorChallenge.js';
 import { HttpError } from '../utils/httpError.js';
 import { firebaseConfigured, verifyFirebaseToken, verifyGoogleCredential } from './firebaseService.js';
-import { createPasswordReset, resetTokenHash } from './passwordReset.js';
 import { createRecoveryCodes, createTwoFactor, createTwoFactorSecret, matchingTwoFactorStep, normalizeRecoveryCode, recoveryCodeHash, twoFactorUri } from './twoFactor.js';
 import { recordActivity } from './activityService.js';
 
@@ -58,8 +57,6 @@ export const userStore = {
   updateName: (id, name) => User.findByIdAndUpdate(id, { name }, { new: true, runValidators: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
   linkFirebase: (id, uid) => User.findOneAndUpdate({ _id: id, $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }, { firebaseUid: uid }] }, { firebaseUid: uid }, { new: true, runValidators: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
   unlinkFirebase: (id) => User.findByIdAndUpdate(id, { $unset: { firebaseUid: 1 } }, { new: true, runValidators: true }).select('+password +twoFactorSecret').exec(),
-  setResetToken: (id, hash, expires) => User.findByIdAndUpdate(id, { resetTokenHash: hash, resetTokenExpires: expires }).exec(),
-  resetPassword: (hash, password) => User.findOneAndUpdate({ resetTokenHash: hash, resetTokenExpires: { $gt: new Date() } }, { $set: { password }, $unset: { resetTokenHash: 1, resetTokenExpires: 1 } }, { new: true }).exec(),
   setTwoFactorPending: (id, secret, expires) => User.findOneAndUpdate({ _id: id, twoFactorSecret: { $exists: false } }, { $set: { twoFactorPendingSecret: secret, twoFactorPendingExpires: expires } }, { new: true }).exec(),
   enableTwoFactor: (id, pending, secret, codes) => User.findOneAndUpdate({ _id: id, twoFactorSecret: { $exists: false }, twoFactorPendingSecret: pending, twoFactorPendingExpires: { $gt: new Date() } }, { $set: { twoFactorSecret: secret, twoFactorRecoveryCodes: codes }, $unset: { twoFactorPendingSecret: 1, twoFactorPendingExpires: 1, twoFactorLastStep: 1 } }, { new: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
   disableTwoFactor: (id, secret) => User.findOneAndUpdate({ _id: id, twoFactorSecret: secret }, { $unset: { twoFactorSecret: 1, twoFactorPendingSecret: 1, twoFactorPendingExpires: 1, twoFactorRecoveryCodes: 1, twoFactorLastStep: 1 } }, { new: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
@@ -74,7 +71,7 @@ const challengeStore = {
 };
 
 export function createAuthService({
-  users = userStore, secret = config.jwtSecret, expiresIn = config.jwtExpiresIn, firebaseVerify = verifyFirebaseToken, googleVerify = verifyGoogleCredential, passwordReset = createPasswordReset(), challenges = challengeStore, now = Date.now,
+  users = userStore, secret = config.jwtSecret, expiresIn = config.jwtExpiresIn, firebaseVerify = verifyFirebaseToken, googleVerify = verifyGoogleCredential, challenges = challengeStore, now = Date.now,
 } = {}) {
   const dummyHash = bcrypt.hashSync('nexprobe-dummy-password', 10);
   const twoFactor = createTwoFactor(secret);
@@ -134,7 +131,6 @@ export function createAuthService({
 
   return {
     verify: (token) => verifyToken(token, secret),
-    passwordResetStatus() { return { configured: passwordReset.configured, provider: passwordReset.provider || null, fallback: passwordReset.fallback || null }; },
     async register(body) {
       const data = validateRegistration(body);
       if (await users.findByEmail(data.email)) throw new HttpError(409, 'An account with this email already exists.');
@@ -202,27 +198,6 @@ export function createAuthService({
       if (!await verifySecurityCode(user, code)) throw new HttpError(422, 'Enter a valid authenticator or recovery code.', { code: 'Enter a valid authenticator or recovery code.' });
       if (!await challenges.consume(hash)) throw new HttpError(401, 'This verification expired or was already used. Sign in again.');
       return session(user);
-    },
-    async forgotPassword(body) {
-      const email = normalizeEmail(body?.email);
-      if (email.length > 254 || !emailPattern.test(email)) throw new HttpError(422, 'Enter a valid email address.');
-      if (!passwordReset.configured) throw new HttpError(503, passwordReset.configurationMessage || 'Password reset email is not configured. Please contact your administrator.');
-      const user = await users.findByEmail(email);
-      if (user) {
-        const reset = passwordReset.create();
-        await users.setResetToken(String(user._id || user.id), reset.hash, reset.expires);
-        await passwordReset.send(email, reset.token);
-      }
-      return { message: 'If an account exists for this email, a password reset link has been sent.' };
-    },
-    async resetPassword(body) {
-      const token = body?.token;
-      const password = body?.password;
-      if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw new HttpError(400, 'This password reset link is invalid or expired.');
-      if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) throw new HttpError(422, 'Password must be at least 8 characters and at most 72 bytes.');
-      const user = await users.resetPassword(resetTokenHash(token), await bcrypt.hash(password, 12));
-      if (!user) throw new HttpError(400, 'This password reset link is invalid or expired.');
-      return { message: 'Your password has been reset. You can now sign in.' };
     },
     async firebaseLogin(token, googleToken) {
       const identity = await firebaseIdentity(token, true, googleToken);

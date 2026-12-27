@@ -86,7 +86,7 @@ test('same-origin production serves the frontend without hiding API errors', asy
 });
 
 test('removed password reset endpoints are unavailable', async () => {
-  const app = createApp({ getStatus: () => 'connected', auth: { passwordResetStatus: () => ({ configured: true, provider: 'resend' }) } }).listen(0, '127.0.0.1');
+  const app = createApp({ getStatus: () => 'connected' }).listen(0, '127.0.0.1');
   await once(app, 'listening');
   try {
     const base = `http://127.0.0.1:${app.address().port}/api/auth`;

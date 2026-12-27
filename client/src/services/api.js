@@ -62,16 +62,6 @@ export async function firebaseStatus(client = api) {
   return response.data;
 }
 
-export async function forgotPassword(email, client = api) {
-  const response = await client.post('/auth/forgot-password', { email }, { timeout: 90000 });
-  return response.data;
-}
-
-export async function resetPassword(token, password, client = api) {
-  const response = await client.post('/auth/reset-password', { token, password }, { timeout: 60000 });
-  return response.data;
-}
-
 export async function firebaseLogin(idToken, client = api) {
   const googleIdToken = client === api ? getGoogleCredential() : null;
   const response = await postFirebase('/auth/firebase', { idToken, ...(googleIdToken && { googleIdToken }) }, client);

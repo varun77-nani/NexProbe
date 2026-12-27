@@ -48,17 +48,4 @@ export const config = {
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || '',
   firebaseCheckRevoked: process.env.FIREBASE_CHECK_REVOKED === 'true',
   adminEmails: (process.env.ADMIN_EMAILS || '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean),
-  passwordResetProvider: process.env.PASSWORD_RESET_PROVIDER?.trim().toLowerCase() || '',
-  smtp: {
-    host: process.env.SMTP_HOST || '',
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: process.env.SMTP_SECURE === 'true',
-    user: process.env.SMTP_USER || '',
-    password: process.env.SMTP_PASSWORD || '',
-    from: process.env.SMTP_FROM || '',
-  },
-  resend: {
-    apiKey: process.env.RESEND_API_KEY || '',
-    from: process.env.RESEND_FROM || process.env.SMTP_FROM || '',
-  },
 };
