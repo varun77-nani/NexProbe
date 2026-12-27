@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import bcrypt from 'bcryptjs';
 import { createAuthService } from '../src/services/authService.js';
-import { createPasswordReset, resetTokenHash } from '../src/services/passwordReset.js';
+import { createPasswordReset, normalizeSmtpPassword, resetTokenHash } from '../src/services/passwordReset.js';
 
 const id = '000000000000000000000001';
 const token = 'a'.repeat(64);
@@ -49,4 +49,9 @@ test('Gmail SMTP requires credentials and defaults the sender to the Gmail accou
   assert.equal(createPasswordReset({ smtp }).configured, false);
   assert.match(createPasswordReset({ smtp }).configurationMessage, /Gmail app password/);
   assert.equal(createPasswordReset({ smtp: { ...smtp, user: 'sender@example.com', password: 'test-value' } }).configured, true);
+});
+
+test('Gmail app passwords accept display-spaced values without changing other SMTP passwords', () => {
+  assert.equal(normalizeSmtpPassword('smtp.gmail.com', 'abcd efgh ijkl mnop'), 'abcdefghijklmnop');
+  assert.equal(normalizeSmtpPassword('mail.example.com', 'a spaced password'), 'a spaced password');
 });

@@ -7,10 +7,14 @@ export function resetTokenHash(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+export function normalizeSmtpPassword(host, password) {
+  return host?.toLowerCase() === 'smtp.gmail.com' ? password.replace(/\s/g, '') : password;
+}
+
 export function createPasswordReset({ smtp = config.smtp, clientUrl = config.clientUrl, send } = {}) {
   const from = smtp.from || smtp.user;
   const ready = Boolean(smtp.host && from && (!smtp.user || smtp.password));
-  const transport = ready ? nodemailer.createTransport({ host: smtp.host, port: smtp.port, secure: smtp.secure, ...(smtp.user && { auth: { user: smtp.user, pass: smtp.password } }) }) : null;
+  const transport = ready ? nodemailer.createTransport({ host: smtp.host, port: smtp.port, secure: smtp.secure, ...(smtp.user && { auth: { user: smtp.user, pass: normalizeSmtpPassword(smtp.host, smtp.password) } }) }) : null;
   const configurationMessage = smtp.host === 'smtp.gmail.com'
     ? 'Password reset email needs Gmail SMTP credentials. Set SMTP_USER and SMTP_PASSWORD in server/.env; use a Gmail app password.'
     : 'Password reset email is not configured. Set SMTP_HOST and SMTP_FROM in server/.env.';
@@ -28,7 +32,12 @@ export function createPasswordReset({ smtp = config.smtp, clientUrl = config.cli
       try {
         if (send) await send(email, url.toString());
         else await transport.sendMail({ from, to: email, subject: 'Reset your NexProbe password', text: `Reset your NexProbe password: ${url}\nThis link expires in 30 minutes. If you did not request it, ignore this email.` });
-      } catch {
+      } catch (error) {
+        console.error('Password reset email delivery failed.', {
+          code: error.code,
+          command: error.command,
+          responseCode: error.responseCode,
+        });
         throw new HttpError(503, 'Could not send the password reset email. Please try again later.');
       }
     },
