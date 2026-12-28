@@ -45,30 +45,31 @@ test('contact is public and linked from the header, footer and dedicated page', 
   const page = await source('pages/ContactPage.jsx');
   assert.match(routes, /path="\/contact" element=\{<ContactPage\s*\/>\}/);
   assert.equal((layout.match(/to="\/contact"/g) || []).length, 2);
-  assert.match(page, /<h1>Contact us<\/h1>/);
-  assert.match(page, /<ContactLinks\s*\/>/);
-  assert.match(page, /to="\/privacy-policy"/);
-  assert.match(page, /className="contact-hero"/);
-  assert.match(page, /to="\/signin">Sign in/);
-  assert.match(page, /to="\/signup">Create account/);
-  assert.match(page, /<AuthVisual\s*\/>/);
+  assert.match(page, /<h1 id="contact-title">Get in touch<\/h1>/);
+  assert.match(page, /<ContactLinks showPhones\s*\/>/);
+  assert.match(page, /className="contact-panel"/);
+  assert.match(page, /<MarketingHeader showAccount=\{false\}/);
+  assert.match(page, /<MarketingFooter showAccount=\{false\}/);
+  assert.match(page, /Send Message/);
+  assert.match(page, /contactMailto/);
+  assert.doesNotMatch(page, /to="\/signin"|to="\/signup"|\/documentation/);
   const styles = await source('styles/marketing.css');
-  assert.match(styles, /\.contact-hero \{[^}]*grid-template-columns: minmax\(0, \.95fr\) minmax\(0, 1\.05fr\)/);
-  assert.match(styles, /\.contact-hero \{ grid-template-columns: 1fr/);
+  assert.match(styles, /\.contact-panel \{[^}]*grid-template-columns: minmax\(0, \.78fr\) minmax\(0, 1\.22fr\)/);
+  assert.match(styles, /\.contact-panel \{ grid-template-columns: 1fr/);
 });
 
-test('about, documentation and testing guides are public and discoverable', async () => {
+test('about remains public while documentation pages and footer links are removed', async () => {
   const routes = await source('App.jsx');
   const header = await source('components/MarketingLayout.jsx');
   const about = await source('pages/InfoPage.jsx');
   const landing = await source('pages/LandingPage.jsx');
-  for (const path of ['about', 'documentation', 'testing-documentation']) {
-    assert.match(routes, new RegExp(`path="/${path}"`));
-    assert.match(header, new RegExp(`to="/${path}"`));
-  }
+  assert.match(routes, /path="\/about"/);
+  assert.match(header, /to="\/about"/);
+  assert.doesNotMatch(routes, /path="\/(documentation|testing-documentation)"/);
+  assert.doesNotMatch(header, /Website documentation|Testing documentation|to="\/documentation"/);
   assert.match(about, /id: 'session-management'/);
   assert.match(about, /id: 'how-it-works'/);
-  assert.match(about, /pm\.test/);
+  assert.doesNotMatch(about, /pm\.test/);
   assert.match(landing, /to="\/about#how-it-works"/);
 });
 

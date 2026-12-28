@@ -38,10 +38,8 @@ export default function App() {
     <ThemeProvider><AuthProvider>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/about" element={<InfoPage type="about" />} />
+        <Route path="/about" element={<InfoPage />} />
         <Route path="/contact" element={<ContactPage />} />
-        <Route path="/documentation" element={<InfoPage type="documentation" />} />
-        <Route path="/testing-documentation" element={<InfoPage type="testing" />} />
         <Route path="/privacy-policy" element={<LegalPage type="privacy-policy" />} />
         <Route path="/cookie-policy" element={<LegalPage type="cookie-policy" />} />
         <Route path="/terms-and-conditions" element={<LegalPage type="terms-and-conditions" />} />

@@ -19,7 +19,7 @@ Designed with a clean, developer-focused interface, NexProbe combines essential 
 - **Testing and Performance:** Validate JSON and XML, configure assertions, execute isolated JavaScript test scripts, and run bounded performance tests.
 - **Environments and Portability:** Manage development, testing, and production variables. Import and export Postman v2.1 collections and generate collection documentation.
 - **Administration:** Manage users, roles, collections, and platform activity through role-based administrative controls.
-- **Public Documentation:** Access product information, usage guides, session management documentation, and testing documentation.
+- **Public pages:** Access product information, session management details, and a contact page with email and phone options.
 - **Appearance:** Choose between light, dark, and system themes.
 
 ## Technology Stack
