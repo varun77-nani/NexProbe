@@ -53,7 +53,7 @@ export default function AuthPage({ register = false }) {
     setSubmitting(true);
     setMessage('');
     try {
-      await authenticateTwoFactor(challenge, code);
+      await authenticateTwoFactor(challenge, code.trim());
       navigate(destination, { replace: true });
     } catch (error) {
       setMessage(apiErrorMessage(error));

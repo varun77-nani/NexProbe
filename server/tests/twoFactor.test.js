@@ -145,6 +145,17 @@ test('TOTP follows the standard vector and encryption round-trips', () => {
   assert.equal(encryption.decrypt(value), standard);
 });
 
+test('invalid encrypted authenticator data returns a validation error instead of crashing', async () => {
+  const fixture = fixtureFactory();
+  await account(fixture);
+  fixture.records.get(id).twoFactorSecret = 'invalid.encrypted.secret';
+  const login = await fixture.auth.login({ email: 'ada@example.com', password: 'CorrectHorse42' });
+  await assert.rejects(
+    fixture.auth.verifyTwoFactor(login.challenge, '627239'),
+    (error) => error.status === 422 && /authenticator setup is invalid/i.test(error.message),
+  );
+});
+
 test('HTTP settings endpoints require authentication and password sign-in returns a challenge', async () => {
   const fixture = fixtureFactory();
   const registration = await account(fixture);

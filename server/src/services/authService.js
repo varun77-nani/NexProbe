@@ -106,7 +106,13 @@ export function createAuthService({
   }
 
   async function verifySecurityCode(user, code, claim = true) {
-    const step = matchingTwoFactorStep(twoFactor.decrypt(user.twoFactorSecret), code, now());
+    let secret;
+    try {
+      secret = twoFactor.decrypt(user.twoFactorSecret);
+    } catch {
+      throw new HttpError(422, 'The authenticator setup is invalid. Reset two-factor authentication and try again.');
+    }
+    const step = matchingTwoFactorStep(secret, code, now());
     if (step !== null) {
       if (!claim || await users.claimTwoFactorStep(userId(user), user.twoFactorSecret, step)) return true;
       return false;
@@ -192,7 +198,13 @@ export function createAuthService({
       const user = await securityUser(id);
       if (user.twoFactorSecret) throw new HttpError(409, 'Two-factor authentication is already enabled.');
       if (!user.twoFactorPendingSecret || new Date(user.twoFactorPendingExpires).getTime() <= now()) throw new HttpError(400, 'Start two-factor setup again; your previous setup has expired.');
-      const step = matchingTwoFactorStep(twoFactor.decrypt(user.twoFactorPendingSecret), code, now());
+      let pendingSecret;
+      try {
+        pendingSecret = twoFactor.decrypt(user.twoFactorPendingSecret);
+      } catch {
+        throw new HttpError(422, 'The authenticator setup is invalid. Start setup again.');
+      }
+      const step = matchingTwoFactorStep(pendingSecret, code, now());
       if (step === null) throw new HttpError(422, 'Enter a valid 6-digit authenticator code.', { code: 'Enter a valid 6-digit authenticator code.' });
       const recoveryCodes = createRecoveryCodes();
       const saved = await users.enableTwoFactor(id, user.twoFactorPendingSecret, user.twoFactorPendingSecret, recoveryCodes.map(recoveryCodeHash));
