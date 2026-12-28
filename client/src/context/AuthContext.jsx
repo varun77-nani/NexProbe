@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { acceptPolicies, api, firebaseLogin, getCurrentUser, loginAccount, registerAccount, setAccessToken, verifyTwoFactor } from '../services/api.js';
 import { firebaseSignOut } from '../services/firebase.js';
+import { isExpiredSession } from '../utils/session.js';
 
 const AuthContext = createContext(null);
 const tokenKey = 'nexprobe.accessToken';
@@ -47,13 +48,9 @@ export function AuthProvider({ children }) {
         setAccessToken(null);
         storeToken(null);
         setSession({ user: null, loading: false, error: '', storageWarning: '' });
-      } else if (status === 503) {
-        setAccessToken(token);
-        setSession({ user: null, loading: false, error: 'The NexProbe database is temporarily unavailable. Please try again shortly.', storageWarning: '' });
       } else {
-        setAccessToken(null);
-        storeToken(null);
-        setSession({ user: null, loading: false, error: 'Unable to restore your session. Please sign in again.', storageWarning: '' });
+        setAccessToken(token);
+        setSession({ user: null, loading: false, error: status === 503 ? 'The NexProbe database is temporarily unavailable. Please try again shortly.' : 'Unable to restore your session. Check your connection and try again.', storageWarning: '' });
       }
     }
   }
@@ -62,6 +59,11 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const interceptor = api.interceptors.response.use((response) => response, (error) => {
+      if (isExpiredSession(error)) {
+        setAccessToken(null);
+        storeToken(null);
+        setSession((current) => current.user ? { user: null, loading: false, error: '', storageWarning: '' } : current);
+      }
       if (['POLICY_ACCEPTANCE_REQUIRED', 'POLICY_VERSION_CHANGED'].includes(error.response?.data?.code) && error.response.data.policy) {
         const policy = error.response.data.policy;
         setSession((current) => current.user ? { ...current, user: { ...current.user, policy } } : current);

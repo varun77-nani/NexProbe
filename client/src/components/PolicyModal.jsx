@@ -39,7 +39,7 @@ export default function PolicyModal({ policy }) {
   }
 
   return <div className="modal-overlay policy-overlay"><section ref={dialog} className="modal-dialog policy-dialog" role="dialog" aria-modal="true" aria-labelledby="policy-title" aria-describedby="policy-subtitle" onKeyDown={trap}>
-    <div className="policy-header"><div className="policy-icon"><ShieldCheck size={26} aria-hidden="true" /></div><ThemeToggle /></div>
+    <div className="policy-header"><div className="policy-icon"><ShieldCheck size={26} aria-hidden="true" /></div><ThemeToggle showSystem /></div>
     <h2 id="policy-title">Welcome to NexProbe</h2>
     <p id="policy-subtitle">Before you get started, please review and accept our Terms &amp; Conditions and Privacy Policy.</p>
     <div className="policy-content"><p>These policies explain how NexProbe works, what we expect from users, and how your information is handled. Please review both documents before continuing.</p><div><a href="/terms-and-conditions" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a><a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a></div><p>Opening a policy does not accept it. You can return here and choose whether to continue.</p></div>

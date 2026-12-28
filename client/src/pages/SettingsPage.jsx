@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, LogOut, ShieldCheck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiErrorMessage, disableTwoFactor, enableTwoFactor, setupTwoFactor } from '../services/api.js';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 export default function SettingsPage() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
+  const navigate = useNavigate();
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [setup, setSetup] = useState(null);
@@ -77,6 +80,8 @@ export default function SettingsPage() {
 
   return <div className="page settings-page">
     <header className="settings-page-heading"><span className="section-eyebrow">YOUR ACCOUNT</span><h1>Settings</h1><p>Manage your account and security.</p></header>
+    <section className="settings-card settings-session"><div className="settings-title"><LogOut size={23} aria-hidden="true" /><div><span className="security-eyebrow">Session management</span><h2>Current browser session</h2><p>Signed in as {user.email}. Your session is restored when you refresh this tab and ends when the access token expires.</p></div></div><p className="firebase-note">Signing out clears access from this browser tab. It does not delete saved requests or collections. Other browser tabs or devices are not affected.</p><button type="button" className="btn" onClick={() => { logout(); navigate('/signin', { replace: true }); }}>Sign out of this browser</button></section>
+    <section className="settings-card settings-appearance"><div className="settings-title"><div><span className="security-eyebrow">Appearance</span><h2>Theme</h2><p>Choose light, dark, or automatically follow your device.</p></div><ThemeToggle showSystem /></div></section>
     <section className="settings-card">
       <div className="settings-title"><ShieldCheck size={23} aria-hidden="true" /><div><span className="security-eyebrow">Account</span><h2>Security</h2><p>Protect your NexProbe account with two-factor authentication.</p></div></div>
       <p className="security-status">{user.twoFactorEnabled ? 'Authenticator enabled' : 'Setup required'}</p>

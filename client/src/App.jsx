@@ -13,6 +13,8 @@ import EnvironmentsPage from './pages/EnvironmentsPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import LegalPage from './pages/LegalPage.jsx';
+import InfoPage from './pages/InfoPage.jsx';
+import ContactPage from './pages/ContactPage.jsx';
 import CookieConsent from './components/CookieConsent.jsx';
 import './styles/marketing.css';
 
@@ -36,6 +38,10 @@ export default function App() {
     <ThemeProvider><AuthProvider>
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/about" element={<InfoPage type="about" />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/documentation" element={<InfoPage type="documentation" />} />
+        <Route path="/testing-documentation" element={<InfoPage type="testing" />} />
         <Route path="/privacy-policy" element={<LegalPage type="privacy-policy" />} />
         <Route path="/cookie-policy" element={<LegalPage type="cookie-policy" />} />
         <Route path="/terms-and-conditions" element={<LegalPage type="terms-and-conditions" />} />

@@ -27,11 +27,62 @@ test('marketing styles scope responsive rules and preserve reduced motion', asyn
 test('all legal routes use the shared contact section with both email links', async () => {
   const routes = await source('App.jsx');
   const legal = await source('pages/LegalPage.jsx');
+  const contact = await source('components/ContactLinks.jsx');
   for (const type of ['privacy-policy', 'cookie-policy', 'terms-and-conditions']) {
     assert.match(routes, new RegExp(`path="/${type}" element=\\{<LegalPage type="${type}"`));
   }
   for (const email of ['anumarivarun@gmail.com', 'dheerajkotla7@gmail.com']) {
-    assert.ok(legal.includes(`<a href="mailto:${email}">${email}</a>`));
+    assert.ok(contact.includes(email));
   }
+  assert.match(legal, /<ContactLinks\s*\/>/);
+  assert.match(contact, /href=\{`mailto:\$\{email\}`\}/);
   assert.doesNotMatch(legal, /privacy@example\.com/);
+});
+
+test('contact is public and linked from the header, footer and dedicated page', async () => {
+  const routes = await source('App.jsx');
+  const layout = await source('components/MarketingLayout.jsx');
+  const page = await source('pages/ContactPage.jsx');
+  assert.match(routes, /path="\/contact" element=\{<ContactPage\s*\/>\}/);
+  assert.equal((layout.match(/to="\/contact"/g) || []).length, 2);
+  assert.match(page, /<h1>Contact us<\/h1>/);
+  assert.match(page, /<ContactLinks\s*\/>/);
+  assert.match(page, /to="\/privacy-policy"/);
+  assert.match(page, /className="contact-hero"/);
+  assert.match(page, /to="\/signin">Sign in/);
+  assert.match(page, /to="\/signup">Create account/);
+  assert.match(page, /<AuthVisual\s*\/>/);
+  const styles = await source('styles/marketing.css');
+  assert.match(styles, /\.contact-hero \{[^}]*grid-template-columns: minmax\(0, \.95fr\) minmax\(0, 1\.05fr\)/);
+  assert.match(styles, /\.contact-hero \{ grid-template-columns: 1fr/);
+});
+
+test('about, documentation and testing guides are public and discoverable', async () => {
+  const routes = await source('App.jsx');
+  const header = await source('components/MarketingLayout.jsx');
+  const about = await source('pages/InfoPage.jsx');
+  const landing = await source('pages/LandingPage.jsx');
+  for (const path of ['about', 'documentation', 'testing-documentation']) {
+    assert.match(routes, new RegExp(`path="/${path}"`));
+    assert.match(header, new RegExp(`to="/${path}"`));
+  }
+  assert.match(about, /id: 'session-management'/);
+  assert.match(about, /id: 'how-it-works'/);
+  assert.match(about, /pm\.test/);
+  assert.match(landing, /to="\/about#how-it-works"/);
+});
+
+test('theme and current session controls are wired to shared state and sign-out', async () => {
+  const theme = await source('components/ThemeToggle.jsx');
+  const settings = await source('pages/SettingsPage.jsx');
+  const auth = await source('pages/AuthPage.jsx');
+  const context = await source('context/ThemeContext.jsx');
+  assert.match(theme, /changeTheme\(event.target.value\)/);
+  assert.match(theme, /value="system"/);
+  assert.match(settings, /Sign out of this browser/);
+  assert.match(settings, /logout\(\); navigate\('\/signin'/);
+  assert.match(settings, /<ThemeToggle showSystem/);
+  assert.match(auth, /to="\/terms-and-conditions"/);
+  assert.match(auth, /to="\/privacy-policy"/);
+  assert.match(context, /setSystemTheme\(resolveTheme\('system'\)\)/);
 });

@@ -7,7 +7,7 @@ export function policyCanAccept(checked, busy, version) {
 }
 
 export function initialTheme() {
-  try { return localStorage.getItem('nexprobe.theme') || 'system'; }
+  try { const value = localStorage.getItem('nexprobe.theme'); return ['light', 'dark', 'system'].includes(value) ? value : 'system'; }
   catch { return 'system'; }
 }
 

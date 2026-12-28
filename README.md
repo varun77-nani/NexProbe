@@ -17,6 +17,7 @@ NexProbe is a focused workspace for testing and managing APIs. Build precise HTT
 - **Testing and performance**: XML and multipart requests, JSON validation and formatting, declarative assertions, isolated JavaScript tests, and bounded performance runs.
 - **Environments and portability**: Development, testing, and production variables; Postman v2.1 import/export; and generated collection documentation.
 - **Administration**: Role-based user, collection and activity management. Set `ADMIN_EMAILS` to comma-separated account emails before their initial registration to bootstrap administrators.
+- **Public guides**: The website includes About NexProbe, How it works, session management, website documentation, and testing documentation, accessible from the header and footer. Appearance supports light, dark and system themes.
 
 ## Project structure
 

@@ -7,22 +7,23 @@ const themeKey = 'nexprobe.theme';
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(initialTheme);
   const [themeError, setThemeError] = useState('');
-  const resolvedTheme = resolveTheme(theme);
+  const [systemTheme, setSystemTheme] = useState(() => resolveTheme('system'));
+  const resolvedTheme = theme === 'system' ? systemTheme : resolveTheme(theme);
 
   useEffect(() => {
     const media = window.matchMedia?.('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const next = resolveTheme(theme);
-      document.documentElement.classList.toggle('dark', next === 'dark');
-      document.documentElement.dataset.theme = next;
-    };
-    apply();
+    const apply = () => setSystemTheme(resolveTheme('system'));
     media?.addEventListener?.('change', apply);
     return () => media?.removeEventListener?.('change', apply);
-  }, [theme]);
+  }, []);
 
-  function toggleTheme() {
-    const next = resolveTheme(theme) === 'dark' ? 'light' : 'dark';
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', resolvedTheme === 'dark');
+    document.documentElement.dataset.theme = resolvedTheme;
+  }, [resolvedTheme]);
+
+  function changeTheme(next) {
+    if (!['light', 'dark', 'system'].includes(next)) return;
     setTheme(next);
     try {
       localStorage.setItem(themeKey, next);
@@ -32,7 +33,9 @@ export function ThemeProvider({ children }) {
     }
   }
 
-  return <ThemeContext.Provider value={{ theme, resolvedTheme, toggleTheme, themeError }}>{children}</ThemeContext.Provider>;
+  function toggleTheme() { changeTheme(resolvedTheme === 'dark' ? 'light' : 'dark'); }
+
+  return <ThemeContext.Provider value={{ theme, resolvedTheme, changeTheme, toggleTheme, themeError }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {
