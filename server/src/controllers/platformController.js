@@ -4,7 +4,7 @@ import { Environment } from '../models/Environment.js';
 import { PlatformActivity } from '../models/PlatformActivity.js';
 import { SavedRequest } from '../models/SavedRequest.js';
 import { User } from '../models/User.js';
-import { bodyCredentials, credentials, protect, reveal, safeFields, safeUrl } from '../services/credentialService.js';
+import { bodyCredentials, credentials, protect, restoreCredentials, reveal, safeFields, safeUrl } from '../services/credentialService.js';
 import { environmentFields, exportPostman, generateDocumentation, importPostman, publicEnvironment } from '../services/platformService.js';
 import { HttpError } from '../utils/httpError.js';
 
@@ -57,7 +57,16 @@ function requestCredentials(value, transform) {
 function savedRequest(request) {
   const data = plain(request);
   if (!data) return data;
-  return { ...data, headers: credentials(data.headers instanceof Map ? Object.fromEntries(data.headers) : data.headers, reveal), authentication: requestCredentials(data.authentication, reveal), body: bodyCredentials(data.body, reveal) };
+  let unavailable = false;
+  function restore(item) {
+    const result = restoreCredentials(item);
+    if (result.unavailable) unavailable = true;
+    return result.value;
+  }
+  const headers = credentials(data.headers instanceof Map ? Object.fromEntries(data.headers) : data.headers, restore);
+  const authentication = requestCredentials(data.authentication, restore);
+  const body = bodyCredentials(data.body, restore);
+  return { ...data, headers, authentication, body, ...(unavailable && { credentialWarning: 'Some saved credentials could not be restored. Re-enter them before sending this request.' }) };
 }
 
 function adminCollection(collection, owner) {

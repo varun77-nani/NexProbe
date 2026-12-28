@@ -8,6 +8,7 @@ import { HttpError } from '../utils/httpError.js';
 import { firebaseConfigured, verifyFirebaseToken, verifyGoogleCredential } from './firebaseService.js';
 import { createRecoveryCodes, createTwoFactor, createTwoFactorSecret, matchingTwoFactorStep, normalizeRecoveryCode, recoveryCodeHash, twoFactorUri } from './twoFactor.js';
 import { recordActivity } from './activityService.js';
+import { policyStatus, policyVersion } from './policyService.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -55,6 +56,7 @@ export const userStore = {
   findByIdWithTwoFactor: (id) => User.findById(id).select('+password +firebaseUid +twoFactorSecret +twoFactorPendingSecret +twoFactorPendingExpires +twoFactorRecoveryCodes +twoFactorLastStep').exec(),
   create: (data) => User.create(data),
   updateName: (id, name) => User.findByIdAndUpdate(id, { name }, { new: true, runValidators: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
+  acceptPolicy: (id, version, acceptedAt) => User.findOneAndUpdate({ _id: id, 'policyAcceptance.version': { $ne: version } }, { $set: { policyAcceptance: { version, acceptedAt } } }, { new: true, runValidators: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
   linkFirebase: (id, uid) => User.findOneAndUpdate({ _id: id, $or: [{ firebaseUid: { $exists: false } }, { firebaseUid: null }, { firebaseUid: uid }] }, { firebaseUid: uid }, { new: true, runValidators: true }).select('+password +firebaseUid +twoFactorSecret').exec(),
   unlinkFirebase: (id) => User.findByIdAndUpdate(id, { $unset: { firebaseUid: 1 } }, { new: true, runValidators: true }).select('+password +twoFactorSecret').exec(),
   setTwoFactorPending: (id, secret, expires) => User.findOneAndUpdate({ _id: id, twoFactorSecret: { $exists: false } }, { $set: { twoFactorPendingSecret: secret, twoFactorPendingExpires: expires } }, { new: true }).exec(),
@@ -71,8 +73,9 @@ const challengeStore = {
 };
 
 export function createAuthService({
-  users = userStore, secret = config.jwtSecret, expiresIn = config.jwtExpiresIn, firebaseVerify = verifyFirebaseToken, googleVerify = verifyGoogleCredential, challenges = challengeStore, now = Date.now,
+  users = userStore, secret = config.jwtSecret, expiresIn = config.jwtExpiresIn, firebaseVerify = verifyFirebaseToken, googleVerify = verifyGoogleCredential, challenges = challengeStore, now = Date.now, policy = config.policyVersion,
 } = {}) {
+  const currentPolicy = policyVersion(policy);
   const dummyHash = bcrypt.hashSync('nexprobe-dummy-password', 10);
   const twoFactor = createTwoFactor(secret);
 
@@ -81,7 +84,7 @@ export function createAuthService({
   }
 
   function session(user) {
-    return { user: publicUser(user), token: tokenFor(user) };
+    return { user: publicUser(user, currentPolicy), token: tokenFor(user) };
   }
 
   function userId(user) { return String(user._id || user.id); }
@@ -131,6 +134,25 @@ export function createAuthService({
 
   return {
     verify: (token) => verifyToken(token, secret),
+    policyStatus: (user) => policyStatus(user, currentPolicy),
+    async acceptPolicies(id, body) {
+      if (body?.accepted !== true) throw new HttpError(422, 'Select the checkbox to accept the Terms & Conditions and Privacy Policy.');
+      if (body?.version !== currentPolicy) {
+        const error = new HttpError(409, 'The policy version changed. Review and accept the current version.');
+        error.code = 'POLICY_VERSION_CHANGED';
+        error.policy = policyStatus(null, currentPolicy);
+        throw error;
+      }
+      const user = await users.findById(id);
+      if (!user) throw new HttpError(401, 'Your session is no longer valid. Please sign in again.');
+      if (user.disabled) throw new HttpError(403, 'This account is disabled.');
+      if (user.policyAcceptance?.version === currentPolicy && user.policyAcceptance?.acceptedAt) return publicUser(user, currentPolicy);
+      const saved = await users.acceptPolicy(id, currentPolicy, new Date(now()));
+      if (saved) return publicUser(saved, currentPolicy);
+      const current = await users.findById(id);
+      if (!current?.policyAcceptance?.acceptedAt || current.policyAcceptance.version !== currentPolicy) throw new HttpError(409, 'Could not save policy acceptance. Please try again.');
+      return publicUser(current, currentPolicy);
+    },
     async register(body) {
       const data = validateRegistration(body);
       if (await users.findByEmail(data.email)) throw new HttpError(409, 'An account with this email already exists.');
@@ -175,7 +197,7 @@ export function createAuthService({
       const recoveryCodes = createRecoveryCodes();
       const saved = await users.enableTwoFactor(id, user.twoFactorPendingSecret, user.twoFactorPendingSecret, recoveryCodes.map(recoveryCodeHash));
       if (!saved) throw new HttpError(409, 'Two-factor setup changed. Start setup again.');
-      return { user: publicUser(saved), recoveryCodes };
+      return { user: publicUser(saved, currentPolicy), recoveryCodes };
     },
     async disableTwoFactor(id, code) {
       const user = await securityUser(id);
@@ -183,7 +205,7 @@ export function createAuthService({
       if (!await verifySecurityCode(user, code, false)) throw new HttpError(422, 'Enter a valid authenticator or recovery code.', { code: 'Enter a valid authenticator or recovery code.' });
       const saved = await users.disableTwoFactor(id, user.twoFactorSecret);
       if (!saved) throw new HttpError(409, 'Two-factor authentication changed. Refresh and try again.');
-      return publicUser(saved);
+      return publicUser(saved, currentPolicy);
     },
     async verifyTwoFactor(challenge, code) {
       let payload;
@@ -224,25 +246,25 @@ export function createAuthService({
       if (user.firebaseUid && user.firebaseUid !== identity.uid) throw new HttpError(409, 'Disconnect the current Firebase account before connecting another one.');
       const existing = await users.findByFirebaseUid(identity.uid);
       if (existing && String(existing._id || existing.id) !== id) throw new HttpError(409, 'This Firebase account is already connected to another NexProbe account.');
-      return publicUser(await users.linkFirebase(id, identity.uid));
+      return publicUser(await users.linkFirebase(id, identity.uid), currentPolicy);
     },
     async unlinkFirebase(id) {
       const user = await users.findByIdWithPassword(id);
       if (!user) throw new HttpError(401, 'Your session is no longer valid. Please sign in again.');
       if (!user.password) throw new HttpError(409, 'A NexProbe password is required before disconnecting Firebase.');
-      return publicUser(await users.unlinkFirebase(id));
+      return publicUser(await users.unlinkFirebase(id), currentPolicy);
     },
     async getUser(id) {
       const user = await users.findById(id);
       if (!user) throw new HttpError(401, 'Your session is no longer valid. Please sign in again.');
       if (user.disabled) throw new HttpError(403, 'This account is disabled.');
-      return publicUser(user);
+      return publicUser(user, currentPolicy);
     },
     async updateUser(id, body) {
       const data = validateProfile(body);
       const user = await users.updateName(id, data.name);
       if (!user) throw new HttpError(401, 'Your session is no longer valid. Please sign in again.');
-      return publicUser(user);
+      return publicUser(user, currentPolicy);
     },
   };
 }

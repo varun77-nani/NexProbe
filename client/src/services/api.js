@@ -7,6 +7,11 @@ export function createApiClient(baseURL = import.meta.env?.VITE_API_URL || '/api
 
 export const api = createApiClient();
 
+export async function acceptPolicies(version, client = api) {
+  const response = await client.post('/auth/policies/accept', { accepted: true, version });
+  return response.data;
+}
+
 export async function getHealth(options = {}, client = api) {
   const response = await client.get('/health', options);
   return response.data;

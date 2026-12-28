@@ -16,10 +16,19 @@ export function protect(value) {
 
 export function reveal(value) {
   if (typeof value !== 'string' || !value.startsWith(prefix)) return value;
-  const [iv, tag, data] = value.slice(prefix.length).split('.').map((part) => Buffer.from(part, 'base64'));
+  const parts = value.slice(prefix.length).split('.');
+  if (parts.length !== 3 || parts.some((part) => !part)) throw new Error('Stored credential is invalid.');
+  const [iv, tag, data] = parts.map((part) => Buffer.from(part, 'base64'));
+  if (iv.length !== 12 || tag.length !== 16 || !data.length) throw new Error('Stored credential is invalid.');
   const decipher = createDecipheriv('aes-256-gcm', key(), iv);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(data), decipher.final()]).toString();
+}
+
+export function restoreCredentials(value, transform = reveal) {
+  if (typeof value !== 'string' || !value.startsWith(prefix)) return { value, unavailable: false };
+  try { return { value: transform(value), unavailable: false }; }
+  catch { return { value: '', unavailable: true }; }
 }
 
 export function credentials(value = {}, transform = protect) {
@@ -30,7 +39,6 @@ export function credentials(value = {}, transform = protect) {
 export function bodyCredentials(value, transform = protect) {
   if (typeof value === 'string') {
     if (value.startsWith(prefix)) return transform(value);
-    if (secret.test(value)) return transform(value);
     return value;
   }
   if (Array.isArray(value)) return value.map((item) => item && typeof item === 'object' && 'key' in item && secret.test(item.key) ? { ...item, value: transform(item.value) } : bodyCredentials(item, transform));
@@ -40,6 +48,7 @@ export function bodyCredentials(value, transform = protect) {
 
 export function safeFields(value = {}, auth = {}) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  auth ||= {};
   return Object.fromEntries(Object.entries(value).filter(([name]) => !secret.test(name) && (auth.apiKeyLocation !== 'header' || name.toLowerCase() !== auth.apiKeyName?.toLowerCase())));
 }
 

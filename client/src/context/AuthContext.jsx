@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { firebaseLogin, getCurrentUser, loginAccount, registerAccount, setAccessToken, verifyTwoFactor } from '../services/api.js';
+import { acceptPolicies, api, firebaseLogin, getCurrentUser, loginAccount, registerAccount, setAccessToken, verifyTwoFactor } from '../services/api.js';
 import { firebaseSignOut } from '../services/firebase.js';
 
 const AuthContext = createContext(null);
@@ -60,6 +60,17 @@ export function AuthProvider({ children }) {
 
   useEffect(() => { restore(); }, []);
 
+  useEffect(() => {
+    const interceptor = api.interceptors.response.use((response) => response, (error) => {
+      if (['POLICY_ACCEPTANCE_REQUIRED', 'POLICY_VERSION_CHANGED'].includes(error.response?.data?.code) && error.response.data.policy) {
+        const policy = error.response.data.policy;
+        setSession((current) => current.user ? { ...current, user: { ...current.user, policy } } : current);
+      }
+      return Promise.reject(error);
+    });
+    return () => api.interceptors.response.eject(interceptor);
+  }, []);
+
   function acceptSession(result) {
     const { token, user } = result.data;
     if (!token) return result.data;
@@ -90,7 +101,13 @@ export function AuthProvider({ children }) {
 
   function updateUser(user) { setSession((current) => ({ ...current, user })); }
 
-  return <AuthContext.Provider value={{ ...session, authenticate, authenticateFirebase, authenticateTwoFactor, logout, restore, updateUser }}>{children}</AuthContext.Provider>;
+  async function acceptCurrentPolicies(version) {
+    const result = await acceptPolicies(version);
+    updateUser(result.data.user);
+    return result.data.user;
+  }
+
+  return <AuthContext.Provider value={{ ...session, authenticate, authenticateFirebase, authenticateTwoFactor, acceptCurrentPolicies, logout, restore, updateUser }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

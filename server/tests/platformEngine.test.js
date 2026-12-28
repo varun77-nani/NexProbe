@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assertionsFor, runPerformance, runScript } from '../src/services/testingService.js';
 import { substitute } from '../src/services/environmentService.js';
-import { bodyCredentials, credentials, reveal, safeFields, safeUrl } from '../src/services/credentialService.js';
+import { bodyCredentials, credentials, restoreCredentials, reveal, safeFields, safeUrl } from '../src/services/credentialService.js';
 import { buildRequest } from '../src/services/requestExecutor.js';
 
 test('environment placeholders resolve nested values and reject missing variables', () => {
@@ -45,6 +45,8 @@ test('request credentials encrypt at rest and history strips sensitive fields an
   assert.equal(credentials({ bearer: 'secret', apiKeyName: 'X-Key', apiKeyValue: 'secret' }).apiKeyName, 'X-Key');
   assert.notEqual(credentials({ bearer: 'secret' }).bearer, 'secret');
   assert.equal(bodyCredentials(bodyCredentials({ password: 'hidden', safe: 'visible' }), reveal).password, 'hidden');
+  assert.equal(bodyCredentials('{"token":"plain raw JSON"}'), '{"token":"plain raw JSON"}');
+  assert.deepEqual(restoreCredentials('enc:v1:invalid'), { value: '', unavailable: true });
   assert.deepEqual(safeFields({ Authorization: 'secret', Accept: 'json' }), { Accept: 'json' });
   assert.equal(safeUrl('https://example.test/?token=secret&page=1'), 'https://example.test/?page=1');
   assert.equal(buildRequest({ method: 'POST', url: 'https://example.test', bodyType: 'xml', body: '<item>ok</item>' }).headers['Content-Type'], 'application/xml');

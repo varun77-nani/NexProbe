@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Sun, Moon, Settings, SlidersHorizontal, Shield } from 'lucide-react';
+import { LayoutDashboard, SquareTerminal, FolderClosed, History, LogOut, PanelLeftClose, Settings, SlidersHorizontal, Shield } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Brand from '../components/Brand.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 export default function AppShell({ children }) {
   const { user, logout } = useAuth();
@@ -10,27 +11,6 @@ export default function AppShell({ children }) {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem('nexprobe.theme') || 'light';
-    } catch {
-      return 'light';
-    }
-  });
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-    try {
-      localStorage.setItem('nexprobe.theme', theme);
-    } catch {
-      // storage unavailable
-    }
-  }, [theme]);
 
   useEffect(() => {
     if (!sidebarMobileOpen) return;
@@ -38,10 +18,6 @@ export default function AppShell({ children }) {
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
   }, [sidebarMobileOpen]);
-
-  function toggleTheme() {
-    setTheme(theme === 'dark' ? 'light' : 'dark');
-  }
 
   function toggleSidebar() {
     setSidebarOpen(!sidebarOpen);
@@ -138,14 +114,7 @@ export default function AppShell({ children }) {
           </div>
 
           <div className="top-bar-right">
-            <button
-              className="theme-toggle"
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-              aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-            >
-              {theme === 'dark' ? <Sun className="icon" /> : <Moon className="icon" />}
-            </button>
+            <ThemeToggle />
 
             <div className="user-menu">
               <span className="user-avatar" aria-hidden="true">

@@ -1,5 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import PolicyModal from './PolicyModal.jsx';
+import { policyRequired } from '../utils/policy.js';
 
 export default function ProtectedRoute({ children }) {
   const { user, loading, error, restore, logout } = useAuth();
@@ -28,6 +30,8 @@ export default function ProtectedRoute({ children }) {
   if (!user) {
     return <Navigate to="/signin" state={{ from: location }} replace />;
   }
+
+  if (policyRequired(user)) return <PolicyModal key={`${user.id}:${user.policy.requiredVersion}`} policy={user.policy} />;
 
   return children ? (
     <>

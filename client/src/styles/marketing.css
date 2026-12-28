@@ -2,6 +2,19 @@
 .landing-site *, .landing-site *::before, .landing-site *::after { box-sizing: border-box; }
 .landing-site a { text-decoration: none; }
 .landing-site a:focus-visible, .landing-site button:focus-visible { outline: 2px solid var(--marketing-blue); outline-offset: 4px; }
+.landing-site .theme-toggle { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--marketing-line); border-radius: 8px; background: transparent; color: var(--marketing-muted); cursor: pointer; }
+:root.dark .landing-site { --marketing-ink: #edf1fa; --marketing-muted: #a6b2c8; --marketing-line: #2b3950; --marketing-blue: #a99cff; background: #111827; }
+:root.dark .marketing-header, :root.dark .marketing-capabilities, :root.dark .marketing-footer { background: #172133; border-color: #2b3950; }
+:root.dark .marketing-hero { background: radial-gradient(ellipse at 81% 35%, #20294e 0, #172133 45%, #111827 75%); }
+:root.dark .marketing-workflow { background: #151e30; border-color: #2b3950; }
+:root.dark .marketing-feature, :root.dark .marketing-button-secondary { background: #182235; border-color: #2b3950; }
+:root.dark .marketing-feature:hover { border-color: #7568ed; }
+:root.dark .marketing-nav nav a, :root.dark .marketing-signin, :root.dark .marketing-capabilities > div > div > span, :root.dark .marketing-footer-links strong, :root.dark .marketing-footer-links a, :root.dark .marketing-footer-bottom, :root.dark .legal-layout aside p { color: #a6b2c8; }
+:root.dark .legal-layout aside { background: #182235; border-color: #2b3950; }
+:root.dark .legal-layout nav a:hover, :root.dark .legal-layout nav a[aria-current] { background: #263254; color: #bcb2ff; }
+:root.dark .legal-layout article > section { border-color: #2b3950; }
+:root.dark .marketing-pill { background: #25315a; border-color: #34477a; color: #bcb2ff; }
+:root.dark .marketing-hero h1 span { background-image: linear-gradient(110deg, #9eb5ff, #c4a5ff); }
 .marketing-container { width: min(1140px, calc(100% - 64px)); margin: 0 auto; }
 .marketing-header { position: relative; z-index: 2; border-bottom: 1px solid #edf0f7; background: #ffffffed; }
 .marketing-nav { display: flex; min-height: 76px; align-items: center; justify-content: space-between; gap: 28px; }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apiErrorMessage, createApiClient, disableTwoFactor, enableTwoFactor, firebaseLogin, getCurrentUser, getDashboard, getHealth, isFirebaseProxyFailure, loginAccount, registerAccount, setAccessToken, setupTwoFactor, verifyTwoFactor } from '../src/services/api.js';
+import { acceptPolicies, apiErrorMessage, createApiClient, disableTwoFactor, enableTwoFactor, firebaseLogin, getCurrentUser, getDashboard, getHealth, isFirebaseProxyFailure, loginAccount, registerAccount, setAccessToken, setupTwoFactor, verifyTwoFactor } from '../src/services/api.js';
 import { validateAuth } from '../src/utils/authValidation.js';
 import { formatDay, formatTimestamp, initials, statusLabel, statusTone } from '../src/utils/dashboard.js';
 import { firebaseConfigured, firebaseConfigurationMessage, firebaseErrorMessage } from '../src/services/firebase.js';
@@ -130,4 +130,15 @@ test('API errors still distinguish network failures and missing proxies', () => 
   assert.match(apiErrorMessage({ request: {}, response: { status: 404, data: '<!doctype html><html></html>' } }), /VITE_API_URL/);
   assert.match(apiErrorMessage({ request: {} }), /CLIENT_URL/);
   assert.equal(apiErrorMessage({ request: {}, response: { status: 503, data: { message: 'Email is not configured.' } } }), 'Email is not configured.');
+});
+
+test('policy acceptance sends explicit consent and version with the current bearer token', async () => {
+  const client = createApiClient();
+  let call;
+  client.defaults.adapter = async (config) => { call = config; return { data: { success: true, data: { user: { policy: { accepted: true } } } }, status: 200, statusText: 'OK', headers: {}, config }; };
+  setAccessToken('access', client);
+  assert.equal((await acceptPolicies('2.0', client)).data.user.policy.accepted, true);
+  assert.equal(call.url, '/auth/policies/accept');
+  assert.equal(call.headers.Authorization, 'Bearer access');
+  assert.deepEqual(JSON.parse(call.data), { accepted: true, version: '2.0' });
 });

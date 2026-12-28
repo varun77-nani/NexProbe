@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../src/app.js';
+import { errorHandler } from '../src/middleware/errorHandler.js';
 
 let server;
 let baseUrl;
@@ -94,4 +95,21 @@ test('removed password reset endpoints are unavailable', async () => {
     assert.equal((await fetch(`${base}/forgot-password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 404);
     assert.equal((await fetch(`${base}/reset-password`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 404);
   } finally { await new Promise((resolve) => app.close(resolve)); }
+});
+
+test('internal errors log route and safe error details without exposing secrets', () => {
+  const original = console.error;
+  const logs = [];
+  const response = { status(value) { this.value = value; return this; }, json(value) { return value; } };
+  console.error = (...args) => logs.push(args);
+  try {
+    const error = new Error('Database failed with password=private-token');
+    const result = errorHandler(error, { method: 'GET', originalUrl: '/api/collections?token=private-token' }, response);
+    assert.equal(response.value, 500);
+    assert.deepEqual(result, { success: false, message: 'Internal server error.' });
+    assert.equal(logs[0][1].path, '/api/collections');
+    assert.equal(logs[0][1].method, 'GET');
+    assert.match(logs[0][1].message, /password=\[redacted\]/);
+    assert.doesNotMatch(JSON.stringify(logs), /private-token/);
+  } finally { console.error = original; }
 });

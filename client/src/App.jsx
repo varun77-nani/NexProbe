@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
+import { ThemeProvider } from './context/ThemeContext.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import AppShell from './layouts/AppShell.jsx';
 import AuthPage from './pages/AuthPage.jsx';
@@ -12,6 +13,7 @@ import EnvironmentsPage from './pages/EnvironmentsPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import LegalPage from './pages/LegalPage.jsx';
+import CookieConsent from './components/CookieConsent.jsx';
 import './styles/marketing.css';
 
 function AppPage() {
@@ -31,7 +33,7 @@ function AppPage() {
 
 export default function App() {
   return (
-    <AuthProvider>
+    <ThemeProvider><AuthProvider>
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/privacy-policy" element={<LegalPage type="privacy-policy" />} />
@@ -55,6 +57,7 @@ export default function App() {
 
         <Route path="*" element={<main className="landing-shell"><h1>Page not found</h1></main>} />
       </Routes>
-    </AuthProvider>
+      <CookieConsent />
+    </AuthProvider></ThemeProvider>
   );
 }

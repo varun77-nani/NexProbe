@@ -17,6 +17,10 @@ export function createAuthController(auth, getStatus) {
       const data = await auth.login(request.body);
       return response.json({ success: true, data });
     },
+    async acceptPolicies(request, response) {
+      const user = await auth.acceptPolicies(request.user.id, request.body);
+      return response.json({ success: true, data: { user } });
+    },
     async setupTwoFactor(request, response) {
       return response.json({ success: true, data: await auth.setupTwoFactor(request.user.id, request.body?.password) });
     },

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import dotenv from 'dotenv';
+import { policyVersion } from '../services/policyService.js';
 
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
 
@@ -48,4 +49,5 @@ export const config = {
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || '',
   firebaseCheckRevoked: process.env.FIREBASE_CHECK_REVOKED === 'true',
   adminEmails: (process.env.ADMIN_EMAILS || '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean),
+  policyVersion: policyVersion(process.env.POLICY_VERSION || '1.0'),
 };

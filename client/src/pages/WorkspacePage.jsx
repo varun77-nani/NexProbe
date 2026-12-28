@@ -48,7 +48,7 @@ export default function WorkspacePage() {
   const [collections, setCollections] = useState([]);
   const [collectionId, setCollectionId] = useState('');
   const [folderId, setFolderId] = useState('');
-  const [error, setError] = useState(location.state?.warning || (location.state?.request?.restorationUnavailable ? 'Some saved credentials could not be restored. Re-enter them before sending this request.' : ''));
+  const [error, setError] = useState(location.state?.warning || location.state?.request?.credentialWarning || (location.state?.request?.restorationUnavailable ? 'Some saved credentials could not be restored. Re-enter them before sending this request.' : ''));
 
   // Collection sidebar
   const [treeOpen, setTreeOpen] = useState(true);
@@ -95,6 +95,7 @@ export default function WorkspacePage() {
 
     setTabs((items) => [...items, tab]);
     setActive(tab.id);
+    if (request.credentialWarning) setError(request.credentialWarning);
   }
 
   function selectEnvironment(value) {

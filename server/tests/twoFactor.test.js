@@ -39,6 +39,7 @@ function fixtureFactory() {
     findByIdWithTwoFactor: async (key) => records.get(key),
     findByFirebaseUid: async (uid) => [...records.values()].find((user) => user.firebaseUid === uid),
     create: async (data) => { const user = record(data); records.set(id, user); return user; },
+    acceptPolicy: async (key, version, acceptedAt) => { const user = records.get(key); if (!user || user.policyAcceptance?.version === version) return null; user.policyAcceptance = { version, acceptedAt }; return user; },
     setTwoFactorPending: async (key, value, expires) => { const user = records.get(key); if (user.twoFactorSecret) return null; user.twoFactorPendingSecret = value; user.twoFactorPendingExpires = expires; return user; },
     enableTwoFactor: async (key, pending, value, codes) => { const user = records.get(key); if (user.twoFactorSecret || user.twoFactorPendingSecret !== pending || user.twoFactorPendingExpires.getTime() <= now) return null; user.twoFactorSecret = value; user.twoFactorRecoveryCodes = codes; delete user.twoFactorPendingSecret; delete user.twoFactorPendingExpires; return user; },
     claimTwoFactorStep: async (key, value, step) => { const user = records.get(key); if (user.twoFactorSecret !== value || user.twoFactorLastStep !== undefined && user.twoFactorLastStep >= step) return null; user.twoFactorLastStep = step; return user; },
@@ -152,6 +153,8 @@ test('HTTP settings endpoints require authentication and password sign-in return
   try {
     const request = (path, body, token) => fetch(`http://127.0.0.1:${server.address().port}/api/auth${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) });
     assert.equal((await request('/two-factor/setup', { password: 'CorrectHorse42' })).status, 401);
+    const policy = await fetch(`http://127.0.0.1:${server.address().port}/api/auth/policies/accept`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${registration.token}` }, body: JSON.stringify({ accepted: true, version: '1.0' }) });
+    assert.equal(policy.status, 200);
     const setup = await request('/two-factor/setup', { password: 'CorrectHorse42' }, registration.token);
     assert.equal(setup.status, 200);
     const data = (await setup.json()).data;

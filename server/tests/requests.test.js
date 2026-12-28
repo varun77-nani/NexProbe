@@ -38,6 +38,17 @@ test('query parameters, basic and API key authentication, JSON and form data are
   assert.throws(() => buildRequest({ method: 'GET', url: 'https://example.test', headers: { Host: '127.0.0.1' } }), /not allowed/);
 });
 
+test('request listing survives unreadable saved credentials and warns the owner', async () => {
+  const data = { _id: 'request', name: 'Existing', method: 'GET', url: 'https://example.test', headers: { Authorization: 'enc:v1:invalid', Accept: 'application/json' }, authentication: { type: 'bearer', bearer: 'enc:v1:invalid' }, body: '{"token":"plain raw JSON"}' };
+  const handlers = createRequestHandlers({ requests: { find: () => ({ sort: async () => [data] }) } });
+  const result = await handlers.list({ user: { id: userId }, query: {} }, { json: (value) => value });
+  assert.equal(result.data[0].headers.Authorization, '');
+  assert.equal(result.data[0].authentication.bearer, '');
+  assert.equal(result.data[0].headers.Accept, 'application/json');
+  assert.equal(result.data[0].body, '{"token":"plain raw JSON"}');
+  assert.match(result.data[0].credentialWarning, /Re-enter/);
+});
+
 test('imported Postman file placeholders cannot be sent as empty files', () => {
   const request = { method: 'POST', url: 'https://example.test', bodyType: 'form-data', body: [{ key: 'file', value: { file: { name: 'data.csv', type: 'text/csv', data: '', missing: true } } }] };
   assert.throws(() => buildRequest(request), /Multipart file is missing/);

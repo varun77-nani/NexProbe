@@ -6,7 +6,7 @@ import { executeRequest, inspectResponseBody, validateURL } from '../services/re
 import { HttpError } from '../utils/httpError.js';
 import { assertionsFor, runPerformance, runScript } from '../services/testingService.js';
 import { resolveEnvironment, substitute } from '../services/environmentService.js';
-import { bodyCredentials, credentials, protect, reveal, safeFields, safeUrl } from '../services/credentialService.js';
+import { bodyCredentials, credentials, protect, restoreCredentials, reveal, safeFields, safeUrl } from '../services/credentialService.js';
 import { recordActivity } from '../services/activityService.js';
 
 const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
@@ -40,7 +40,16 @@ function plain(value) {
 function saved(value) {
   if (!value) return value;
   const data = typeof value.toObject === 'function' ? value.toObject() : value;
-  return { ...data, params: plain(data.params), headers: credentials(plain(data.headers), reveal), authentication: credentials(plain(data.authentication), reveal), body: bodyCredentials(data.body, reveal) };
+  let unavailable = false;
+  function restore(item) {
+    const result = restoreCredentials(item);
+    if (result.unavailable) unavailable = true;
+    return result.value;
+  }
+  const headers = credentials(plain(data.headers), restore);
+  const authentication = credentials(plain(data.authentication), restore);
+  const body = bodyCredentials(data.body, restore);
+  return { ...data, params: plain(data.params), headers, authentication, body, ...(unavailable && { credentialWarning: 'Some saved credentials could not be restored. Re-enter them before sending this request.' }) };
 }
 
 function restorableRequest(config) {
@@ -58,6 +67,7 @@ function historyRecord(value, configuration = true) {
 }
 
 function historySafeFields(value, auth = {}, location) {
+  auth ||= {};
   const fields = safeFields(value, auth);
   if (auth.apiKeyLocation === location && auth.apiKeyName) {
     for (const key of Object.keys(fields)) if (key.toLowerCase() === auth.apiKeyName.toLowerCase()) delete fields[key];
@@ -66,6 +76,7 @@ function historySafeFields(value, auth = {}, location) {
 }
 
 function historySafeUrl(value, auth = {}) {
+  auth ||= {};
   const url = safeUrl(value);
   if (auth.apiKeyLocation !== 'query' || !auth.apiKeyName) return url;
   try { const target = new URL(url); target.searchParams.delete(auth.apiKeyName); return target.toString(); }

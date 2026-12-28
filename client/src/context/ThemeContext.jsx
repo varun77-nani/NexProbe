@@ -1,26 +1,28 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import { initialTheme, resolveTheme } from '../utils/policy.js';
 
 const ThemeContext = createContext(null);
 const themeKey = 'nexprobe.theme';
 
-function initialTheme() {
-  try {
-    return localStorage.getItem(themeKey) === 'dark' ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-}
-
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(initialTheme);
   const [themeError, setThemeError] = useState('');
+  const resolvedTheme = resolveTheme(theme);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const next = resolveTheme(theme);
+      document.documentElement.classList.toggle('dark', next === 'dark');
+      document.documentElement.dataset.theme = next;
+    };
+    apply();
+    media?.addEventListener?.('change', apply);
+    return () => media?.removeEventListener?.('change', apply);
   }, [theme]);
 
   function toggleTheme() {
-    const next = theme === 'light' ? 'dark' : 'light';
+    const next = resolveTheme(theme) === 'dark' ? 'light' : 'dark';
     setTheme(next);
     try {
       localStorage.setItem(themeKey, next);
@@ -30,7 +32,7 @@ export function ThemeProvider({ children }) {
     }
   }
 
-  return <ThemeContext.Provider value={{ theme, toggleTheme, themeError }}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={{ theme, resolvedTheme, toggleTheme, themeError }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

@@ -27,6 +27,12 @@ const users = {
     if (user) user.name = name;
     return user;
   },
+  async acceptPolicy(id, version, acceptedAt) {
+    const user = records.get(id);
+    if (!user || user.policyAcceptance?.version === version) return null;
+    user.policyAcceptance = { version, acceptedAt };
+    return user;
+  },
 };
 
 before(async () => {
@@ -65,7 +71,11 @@ test('login, protected profile and profile updates use the same account', async 
   const { data } = await login.json();
   const me = await request('/auth/me', 'GET', undefined, data.token);
   assert.equal(me.status, 200);
-  assert.equal((await me.json()).data.user.id, data.user.id);
+  const profileData = (await me.json()).data.user;
+  assert.equal(profileData.id, data.user.id);
+  assert.equal((await request('/users/me', 'PATCH', { name: 'Ada Updated' }, data.token)).status, 403);
+  const policy = profileData.policy;
+  assert.equal((await request('/auth/policies/accept', 'POST', { accepted: true, version: policy.requiredVersion }, data.token)).status, 200);
   const patch = await request('/users/me', 'PATCH', { name: 'Ada Updated' }, data.token);
   assert.equal(patch.status, 200);
   assert.equal((await patch.json()).data.user.name, 'Ada Updated');

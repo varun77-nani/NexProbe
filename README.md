@@ -80,6 +80,7 @@ Both packages use ES modules.
 - `CLIENT_URL` - Frontend origin for CORS (default: `http://localhost:5173`)
 - `FIREBASE_PROJECT_ID` - Firebase project ID for server-side ID token verification
 - `ADMIN_EMAILS` - Comma-separated emails granted the admin role at registration (empty by default); never expose this as a frontend variable
+- `POLICY_VERSION` - Current Terms & Conditions and Privacy Policy version (default: `1.0`); bump it to require existing users to accept again.
 - `GOOGLE_APPLICATION_CREDENTIALS` - Optional path to an Application Default Credentials file when required by your deployment
 
 **Client (`client/.env`)**
@@ -160,6 +161,10 @@ an authenticator or unused recovery code. This feature does not require Firebase
 configuration or a separate email service.
 
 Forgot-password and email-based reset links are not available.
+
+## Terms and privacy acceptance
+
+New and existing users must accept the current Terms & Conditions and Privacy Policy before accessing protected functionality. Acceptance is stored on the MongoDB user record with the policy version and timestamp. Declining signs out; signing in again prompts until acceptance is recorded. Policy links open separately so the consent checkbox remains intact. The backend enforces this gate, and the policy version can be changed with `POLICY_VERSION`.
 
 ## API endpoints
 
