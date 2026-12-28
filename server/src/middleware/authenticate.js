@@ -6,12 +6,19 @@ export function authenticate(auth, getStatus) {
     if (!header || !/^Bearer \S+$/i.test(header)) {
       return next(new HttpError(401, 'Authentication required.'));
     }
+    let id;
     try {
-      const id = auth.verify(header.slice(7));
-      if (getStatus() !== 'connected') throw new HttpError(503, 'Database unavailable. Please try again shortly.');
+      id = auth.verify(header.slice(7));
+    } catch (error) {
+      return next(error);
+    }
+    if (getStatus() !== 'connected') return next(new HttpError(503, 'Database unavailable. Please try again shortly.'));
+    try {
       request.user = await auth.getUser(id);
       return next();
     } catch (error) {
+      if (error instanceof HttpError) return next(error);
+      if (getStatus() !== 'connected') return next(new HttpError(503, 'Database unavailable. Please try again shortly.'));
       return next(error);
     }
   };

@@ -42,12 +42,18 @@ export function AuthProvider({ children }) {
       setAccessToken(token);
       setSession({ user: result.data.user, loading: false, error: '', storageWarning: '' });
     } catch (error) {
-      if (error.response?.status === 401) {
+      const status = error.response?.status;
+      if (status === 401 || status === 403) {
         setAccessToken(null);
         storeToken(null);
         setSession({ user: null, loading: false, error: '', storageWarning: '' });
+      } else if (status === 503) {
+        setAccessToken(token);
+        setSession({ user: null, loading: false, error: 'The NexProbe database is temporarily unavailable. Please try again shortly.', storageWarning: '' });
       } else {
-        setSession({ user: null, loading: false, error: 'Unable to restore your session. Please try again.' });
+        setAccessToken(null);
+        storeToken(null);
+        setSession({ user: null, loading: false, error: 'Unable to restore your session. Please sign in again.', storageWarning: '' });
       }
     }
   }

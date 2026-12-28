@@ -88,10 +88,15 @@ test('invalid tokens and unauthenticated protected requests are rejected', async
 });
 
 test('database outages return an explicit retryable error', async () => {
+  const login = await request('/auth/login', 'POST', { email: 'ada@example.com', password: 'CorrectHorse42' });
+  const { data } = await login.json();
   database = 'disconnected';
   const response = await request('/auth/login', 'POST', { email: 'ada@example.com', password: 'CorrectHorse42' });
   assert.equal(response.status, 503);
   assert.equal((await response.json()).message, 'Database unavailable. Please try again shortly.');
+  const protectedResponse = await request('/auth/me', 'GET', undefined, data.token);
+  assert.equal(protectedResponse.status, 503);
+  assert.equal((await protectedResponse.json()).message, 'Database unavailable. Please try again shortly.');
   database = 'connected';
 });
 
