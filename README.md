@@ -128,6 +128,16 @@ The backend verifies Firebase ID tokens and issues NexProbe access tokens. Exist
 
 Firebase service-account credentials and private keys must never be exposed through frontend environment variables.
 
+## Contact messages
+
+The contact form sends messages through the Resend HTTPS email API without requiring sign-in. Configure these backend environment variables and restart or redeploy:
+
+- `RESEND_API_KEY`: a Resend API key, kept secret on the server.
+- `CONTACT_FROM`: a sender email address on a domain verified with Resend.
+- `CONTACT_TO`: comma-separated team recipient email addresses.
+
+Configure these on the **backend** service, not in frontend variables. On Render's free tier, HTTPS delivery is required because standard SMTP ports are blocked. The form reports a configuration or delivery error rather than claiming success if the provider rejects the message. A successful submission means the email provider accepted it; final delivery is not guaranteed. Contact submissions are rate limited.
+
 ## Two-Factor Authentication
 
 Users can enable optional authenticator-based two-factor authentication from **Settings → Security**.

@@ -27,7 +27,7 @@ import {
   deleteCollectionHandler,
 } from '../controllers/collectionController.js';
 
-export function createApiRouter(getDatabaseStatus, auth, dashboard, { platform = {}, requests = {} } = {}) {
+export function createApiRouter(getDatabaseStatus, auth, dashboard, { platform = {}, requests = {}, contact } = {}) {
   const router = Router();
   const controller = createAuthController(auth, getDatabaseStatus);
   const platformHandlers = createPlatformHandlers(platform);
@@ -36,7 +36,12 @@ export function createApiRouter(getDatabaseStatus, auth, dashboard, { platform =
   const policyRoute = authenticate(auth, getDatabaseStatus, true);
   const authLimit = createRateLimiter({ limit: 30, windowMs: 15 * 60 * 1000 });
   const executionLimit = createRateLimiter({ limit: 60, windowMs: 60 * 1000 });
+  const contactLimit = createRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 });
   router.get('/health', healthController(getDatabaseStatus));
+  router.post('/contact', contactLimit, async (request, response) => {
+    await contact.send(request.body);
+    response.status(200).json({ success: true });
+  });
   router.use(['/auth', '/users', '/dashboard', '/requests', '/history', '/collections', '/environments', '/admin'], (_request, response, next) => {
     response.set('Cache-Control', 'no-store');
     next();

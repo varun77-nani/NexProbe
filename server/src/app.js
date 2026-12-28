@@ -8,8 +8,9 @@ import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { createApiRouter } from './routes/index.js';
 import { createAuthService } from './services/authService.js';
 import { createDashboardService } from './services/dashboardService.js';
+import { createContactService } from './services/contactService.js';
 
-export function createApp({ getStatus = getDatabaseStatus, clientUrl = config.clientUrl, auth = createAuthService(), dashboard = createDashboardService(), platform, requests, staticDir = fileURLToPath(new URL('../../client/dist', import.meta.url)) } = {}) {
+export function createApp({ getStatus = getDatabaseStatus, clientUrl = config.clientUrl, auth = createAuthService(), dashboard = createDashboardService(), contact = createContactService(), platform, requests, staticDir = fileURLToPath(new URL('../../client/dist', import.meta.url)) } = {}) {
   const app = express();
   app.disable('x-powered-by');
   const origins = new Set([clientUrl]);
@@ -24,7 +25,7 @@ export function createApp({ getStatus = getDatabaseStatus, clientUrl = config.cl
   }
   app.use(cors({ origin: (origin, callback) => callback(null, !origin || origins.has(origin)) }));
   app.use(express.json({ limit: '6mb' }));
-  app.use('/api', createApiRouter(getStatus, auth, dashboard, { platform, requests }));
+  app.use('/api', createApiRouter(getStatus, auth, dashboard, { platform, requests, contact }));
   if (staticDir && existsSync(`${staticDir}/index.html`)) {
     app.use(express.static(staticDir, { index: false }));
     app.get(/^(?!\/api(?:\/|$)).*/, (_request, response) => response.sendFile('index.html', { root: staticDir }));

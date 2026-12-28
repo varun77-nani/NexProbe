@@ -17,6 +17,12 @@ export async function getHealth(options = {}, client = api) {
   return response.data;
 }
 
+export async function sendContact(values, client = api) {
+  const response = await client.post('/contact', values, { timeout: 45000 });
+  if (response.data?.success !== true) throw new Error('Invalid contact response.');
+  return response.data;
+}
+
 export function setAccessToken(token, client = api) {
   if (token) client.defaults.headers.common.Authorization = `Bearer ${token}`;
   else delete client.defaults.headers.common.Authorization;

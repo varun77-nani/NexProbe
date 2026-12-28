@@ -51,7 +51,7 @@ test('contact is public and linked from the header, footer and dedicated page', 
   assert.match(page, /<MarketingHeader showAccount=\{false\}/);
   assert.match(page, /<MarketingFooter showAccount=\{false\}/);
   assert.match(page, /Send Message/);
-  assert.match(page, /contactMailto/);
+  assert.match(page, /sendContact/);
   assert.doesNotMatch(page, /to="\/signin"|to="\/signup"|\/documentation/);
   const styles = await source('styles/marketing.css');
   assert.match(styles, /\.contact-panel \{[^}]*grid-template-columns: minmax\(0, \.78fr\) minmax\(0, 1\.22fr\)/);
@@ -65,6 +65,7 @@ test('about remains public while documentation pages and footer links are remove
   const landing = await source('pages/LandingPage.jsx');
   assert.match(routes, /path="\/about"/);
   assert.match(header, /to="\/about"/);
+  assert.match(header, /pathname !== '\/' && <Link to="\/about#session-management">/);
   assert.doesNotMatch(routes, /path="\/(documentation|testing-documentation)"/);
   assert.doesNotMatch(header, /Website documentation|Testing documentation|to="\/documentation"/);
   assert.match(about, /id: 'session-management'/);

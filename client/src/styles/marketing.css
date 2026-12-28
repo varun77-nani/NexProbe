@@ -174,7 +174,8 @@
 .contact-form-footer p { max-width: 275px; color: var(--marketing-muted); font-size: 12px; line-height: 1.5; }
 .contact-form-footer .marketing-button { min-height: 42px; font-size: 13px; }
 .contact-feedback { margin-top: 14px; color: var(--marketing-muted); font-size: 13px; }
-.contact-feedback a { color: var(--marketing-blue); text-decoration: underline; }
+.contact-feedback.form-error { color: var(--danger); }
+.contact-form .marketing-button:disabled { opacity: .65; cursor: wait; transform: none; }
 .auth-visual { display: grid; min-width: 0; align-items: center; justify-items: center; overflow: hidden; padding: 50px clamp(25px, 4vw, 65px); background: radial-gradient(ellipse at 72% 48%, #e6d5ff 0, #f3edff 43%, #fbf9ff 75%); color: #17143e; }
 .auth-visual-content { width: min(100%, 560px); min-width: 0; }
 .auth-visual-kicker { color: #7041d9; font-size: 10px; font-weight: 750; letter-spacing: .11em; }
